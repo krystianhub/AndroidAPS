@@ -16,6 +16,10 @@ import app.aaps.core.interfaces.constraints.Constraint
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.UserEntryLogger
+import app.aaps.core.interfaces.notifications.AlarmSound
+import app.aaps.core.interfaces.notifications.NotificationAction
+import app.aaps.core.interfaces.notifications.NotificationId
+import app.aaps.core.interfaces.notifications.NotificationLevel
 import app.aaps.core.interfaces.plugin.EnforcedState
 import app.aaps.core.interfaces.profile.EffectiveProfile
 import app.aaps.core.interfaces.pump.DetailedBolusInfo
@@ -27,6 +31,9 @@ import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.queue.SmbPause
 import app.aaps.core.interfaces.receivers.ReceiverStatusStore
 import app.aaps.core.interfaces.utils.HardLimits
+import app.aaps.core.interfaces.utils.Round
+import app.aaps.core.keys.BooleanKey
+import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.objects.constraints.ConstraintObject
@@ -53,6 +60,7 @@ import org.mockito.Mock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.eq
@@ -1130,5 +1138,98 @@ class LoopPluginTest : TestBaseWithProfile() {
         assertThat(first!!.isCancelled).isTrue()
         assertThat(loopPlugin.smbFallbackJob).isNotSameInstanceAs(first)
         assertThat(loopPlugin.smbFallbackJob!!.isActive).isTrue()
+    }
+
+    @Test
+    fun `pen suggestion is half the insulinReq`() = runTest {
+        setupPenSuggestionDefaults()
+
+        loopPlugin.presentPenBolusSuggestion(penResult(insulinReq = 2.0))
+
+        assertThat(penSuggestionText()).isEqualTo("Bolus 1.0 U now")
+    }
+
+    @Test
+    fun `pen suggestion halves before the pen-step floor`() = runTest {
+        setupPenSuggestionDefaults()
+        stubBolusConstraintsRoundingToNearestStep()
+
+        // 0.80 U full -> 0.40 U half. Rounding after the constraints would make it 0.5 U.
+        loopPlugin.presentPenBolusSuggestion(penResult(insulinReq = 0.80))
+
+        verifyNoPenSuggestionPosted()
+    }
+
+    @Test
+    fun `pen suggestion without insulinReq is suppressed`() = runTest {
+        setupPenSuggestionDefaults()
+
+        loopPlugin.presentPenBolusSuggestion(penResult(insulinReq = null))
+
+        verifyNoPenSuggestionPosted()
+    }
+
+    @Test
+    fun `smoothed pen suggestion is halved too`() = runTest {
+        setupPenSuggestionDefaults()
+        whenever(preferences.get(BooleanKey.MdiBolusSuggestionSmoothing)).thenReturn(true)
+        val now = dateUtil.now()
+        val persisted = listOf(
+            penResult(insulinReq = 1.0, date = now - T.mins(10).msecs()),
+            penResult(insulinReq = 3.0, date = now - T.mins(5).msecs())
+        )
+        whenever(persistenceLayer.getApsResults(anyLong(), anyLong())).thenReturn(persisted)
+
+        // median (1.0, 3.0, 3.0) = 3.0 U -> half = 1.5 U
+        loopPlugin.presentPenBolusSuggestion(penResult(insulinReq = 3.0))
+
+        assertThat(penSuggestionText()).isEqualTo("Bolus 1.5 U now")
+    }
+
+    private fun setupPenSuggestionDefaults() {
+        whenever(virtualPumpPlugin.pumpDescription).thenReturn(PumpDescription().apply { bolusStep = 0.5 })
+        whenever(preferences.get(BooleanKey.MdiBolusSuggestionEnabled)).thenReturn(true)
+        whenever(preferences.get(BooleanKey.MdiBolusSuggestionSmoothing)).thenReturn(false)
+        whenever(preferences.get(DoubleKey.MdiMinBolusSuggestion)).thenReturn(0.5)
+        whenever(preferences.get(DoubleKey.MdiMaxBolusSuggestion)).thenReturn(4.0)
+        whenever(preferences.get(IntKey.MdiBolusSuggestionMedianMinutes)).thenReturn(15)
+        // applyBolusConstraints is a pass-through: return the constraint it was given.
+        // doAnswer, not whenever: the latter calls the current answer while re-stubbing it.
+        doAnswer { it.arguments[0] as Constraint<Double> }.whenever(constraintChecker).applyBolusConstraints(anyOrNull())
+        whenever(rh.gs(app.aaps.plugins.aps.R.string.bolus_suggestion_text)).thenReturn("Bolus %1\$s U now")
+    }
+
+    /**
+     * Stricter than production (SafetyPlugin floors): rounds to the nearest 0.5 U, so the test
+     * proves the halved value is floored before a constraint can round it back up.
+     */
+    private fun stubBolusConstraintsRoundingToNearestStep() {
+        doAnswer {
+            val constraint = it.arguments[0] as Constraint<Double>
+            ConstraintObject(Round.roundTo(constraint.value(), 0.5), aapsLogger)
+        }.whenever(constraintChecker).applyBolusConstraints(anyOrNull())
+    }
+
+    private fun penResult(insulinReq: Double?, date: Long = 0L) = mock<APSResult> {
+        on { this.insulinReq } doReturn insulinReq
+        on { this.date } doReturn date
+        on { predictedLow } doReturn false
+    }
+
+    private fun verifyNoPenSuggestionPosted() {
+        verify(notificationManager).dismiss(NotificationId.PEN_BOLUS_SUGGESTION)
+        verify(notificationManager, never()).post(
+            eq(NotificationId.PEN_BOLUS_SUGGESTION), any<String>(), any<NotificationLevel>(), any<Int>(),
+            anyOrNull<AlarmSound>(), any<List<NotificationAction>>(), anyOrNull<() -> Boolean>()
+        )
+    }
+
+    private fun penSuggestionText(): String {
+        val captor = argumentCaptor<String>()
+        verify(notificationManager).post(
+            eq(NotificationId.PEN_BOLUS_SUGGESTION), captor.capture(), any<NotificationLevel>(), any<Int>(),
+            anyOrNull<AlarmSound>(), any<List<NotificationAction>>(), anyOrNull<() -> Boolean>()
+        )
+        return captor.firstValue
     }
 }

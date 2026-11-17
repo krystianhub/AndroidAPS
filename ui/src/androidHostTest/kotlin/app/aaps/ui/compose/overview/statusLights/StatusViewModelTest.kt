@@ -5,11 +5,14 @@ import app.aaps.core.data.model.EPS
 import app.aaps.core.data.model.TDD
 import app.aaps.core.data.model.TE
 import app.aaps.core.data.pump.defs.PumpDescription
+import app.aaps.core.interfaces.aps.APSResult
+import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.nsclient.ProcessedDeviceStatusData
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.profile.ProfileFunction
+import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.pump.PumpInsulin
 import app.aaps.core.interfaces.pump.PumpWithConcentration
 import app.aaps.core.interfaces.resources.ResourceHelper
@@ -22,6 +25,7 @@ import app.aaps.core.interfaces.stats.TddCalculator
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.interfaces.utils.TimeDiff
+import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.core.ui.CoreUiStrings
@@ -47,9 +51,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -70,6 +76,8 @@ internal class StatusViewModelTest {
     @Mock private lateinit var tddCalculator: TddCalculator
     @Mock private lateinit var decimalFormatter: DecimalFormatter
     @Mock private lateinit var processedDeviceStatusData: ProcessedDeviceStatusData
+    @Mock private lateinit var loop: Loop
+    @Mock private lateinit var profileUtil: ProfileUtil
 
     private val teChanges = MutableSharedFlow<List<TE>>()
     private val reservoir = MutableStateFlow(PumpInsulin(10.0))
@@ -98,7 +106,7 @@ internal class StatusViewModelTest {
 
     private fun newViewModel() = StatusViewModel(
         rh, activePlugin, profileFunction, config, persistenceLayer, dateUtil, rxBus, preferences,
-        tddCalculator, decimalFormatter, processedDeviceStatusData, mock(), mock()
+        tddCalculator, decimalFormatter, processedDeviceStatusData, loop, profileUtil
     )
 
     @Test
@@ -211,6 +219,41 @@ internal class StatusViewModelTest {
         screen.cancelAndJoin()
     }
 
+    @Test
+    fun `mdi suggested insulin is half the APS correction`() = runBlocking<Unit> {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val pump = givenStatusData()
+        val now = 1_000_000L
+        whenever(pump.isMDI()).thenReturn(true)
+        whenever(dateUtil.now()).thenReturn(now)
+        whenever(preferences.get(IntKey.MdiMissedLantusLookbackDays)).thenReturn(5)
+        whenever(preferences.get(IntKey.OverviewInsulinReqMedianMinutes)).thenReturn(15)
+        whenever(persistenceLayer.getNewestBolusOfType(BS.Type.NORMAL)).thenReturn(null)
+        whenever(persistenceLayer.getTherapyEventDataFromTime(anyLong(), eq(TE.Type.NOTE), eq(false)))
+            .thenReturn(emptyList())
+        whenever(persistenceLayer.getApsResults(anyLong(), anyLong())).thenReturn(emptyList())
+        val result = mock<APSResult> { on { insulinReq } doReturn 4.0 }
+        whenever(loop.lastRun).thenReturn(
+            Loop.LastRun().apply {
+                lastAPSRun = now
+                request = result
+            }
+        )
+        val displayed = mutableListOf<Double>()
+        whenever(decimalFormatter.to2Decimal(any(), any())).thenAnswer {
+            displayed.add(it.getArgument(0))
+            "text"
+        }
+
+        val viewModel = newViewModel()
+        val screen = show(viewModel)
+        withTimeout(5_000) { while (displayed.size < 2) delay(10) }
+
+        // 4.0 U insulinReq -> 2.0 U suggestion; the median of the one live run is the same
+        assertThat(displayed).containsExactly(2.0, 2.0).inOrder()
+        screen.cancelAndJoin()
+    }
+
     /** Collects the state the way a screen does. */
     private fun CoroutineScope.show(viewModel: StatusViewModel): Job =
         launch(Dispatchers.Unconfined) { viewModel.uiState.collect { } }
@@ -231,7 +274,7 @@ internal class StatusViewModelTest {
         withTimeoutOrNull(20_000) { while (counter.get() != value) delay(10); counter.get() } ?: counter.get()
 
     /** Enough for a whole refresh: a cannula change to count from, no profile, no pump battery. */
-    private suspend fun givenStatusData() {
+    private suspend fun givenStatusData(): PumpWithConcentration {
         val pump = mock<PumpWithConcentration>()
         whenever(activePlugin.activePump).thenReturn(pump)
         whenever(pump.pumpDescription).thenReturn(PumpDescription())
@@ -257,6 +300,7 @@ internal class StatusViewModelTest {
             "12"
         }
         whenever(rh.gs(eq(CoreUiStrings.value_with_unit), any(), any())).thenReturn(USAGE_TEXT)
+        return pump
     }
 
     private companion object {

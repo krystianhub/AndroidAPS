@@ -364,8 +364,10 @@ class StatusViewModel(
         val live = loop.lastRun?.request?.let { request -> loop.lastRun!!.lastAPSRun to request }
         val results = ApsResults.recent(persistenceLayer, now, windowMs, live)
         val latest = results.maxByOrNull { it.first }
-        val insulinReqValue = latest?.second?.insulinReq?.takeIf { it.isFinite() }
-        val median = latest?.let { ApsResults.medianInsulinReq(results, it.first, windowMs) }
+        // The pen suggestion is half the APS correction; keep the card on the same half-size
+        // scale so it does not read double the notification.
+        val insulinReqValue = latest?.second?.insulinReq?.takeIf { it.isFinite() }?.div(2)
+        val median = latest?.let { ApsResults.medianInsulinReq(results, it.first, windowMs) }?.div(2)
         val insulinReq = insulinReqValue?.let { decimalFormatter.to2Decimal(it, insulinUnit) }
         val insulinReqMedian = median?.let { "~" + decimalFormatter.to2Decimal(it, insulinUnit) }
 

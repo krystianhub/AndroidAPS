@@ -12,7 +12,7 @@ Personal fork of [AndroidAPS](https://github.com/nightscout/AndroidAPS), based o
 
 - APS engine (recommendations, predictions, DynISF) runs in MDI mode; upstream blocks it for pens.
 - **No temp basal, zero temp or extended bolus, ever.** Closed loop and LGS are refused (open loop only); disconnect/superbolus not offered; the Loop action never offers “Accept new temp basal”; SMS `BASAL` (including `%`), `EXTENDED`, `BOLUS`, `TARGET` and `PUMP DISCONNECT` are rejected (a pen cannot deliver, and a remote temp target would be invisible in the MDI UI); pump-unreachable alert disabled. Every treatment is record-only.
-- Corrections become **manual bolus suggestions** sized from `insulinReq` (not the SMB half), subject to insulin constraints, Max IOB and the pen cap. Rounded **down** to the pen step, max one per 60 min, delivered as notifications. Suppressible below a minimum size, switchable off, optionally sized from a median `insulinReq`. Basal reductions and any suggestion during a projected low are dismissed.
+- Corrections become **manual bolus suggestions** sized from **half of `insulinReq`** (the default SMB micro-bolus split), subject to insulin constraints, Max IOB and the pen cap. Rounded **down** to the pen step, max one per 60 min, delivered as notifications. Suppressible below a minimum size, switchable off, optionally sized from half of the median `insulinReq`. Basal reductions and any suggestion during a projected low are dismissed.
 - **"Carbs required" alert also fires in open loop** (hypo projected within 15 min), auto-dismissed when no longer needed, re-raised at most every 10 min.
 - Zero-temp prediction lines hidden on the graph.
 
@@ -30,7 +30,7 @@ Site position 1–12 stored as a `pos x` note on the treatment (syncs to Nightsc
 
 ### Overview status lights
 
-Pump lights (cannula, insulin, reservoir, battery) hidden; sensor age stays. The MDI status card shows **Suggested insulin** (current / median over a configurable window), **Predicted BG** (lowest predicted → eventual BG; green when the landing value is in the profile target, orange when it is out of target or dips below target, red when it is outside the 3.9–10.0 mmol/L band or dips below 3.9), **last bolus** (colored by the insulin curve carried by that bolus) and **last basal** (colored by the Lantus curve, shown in whole units). Ages include minutes (`3h 25m`), so a recent dose no longer looks an hour older than it is. The card sits under the status section; its settings are in that section's gear (**Status lights**, where MDI keeps the sensor and MDI groups). Last bolus/basal are **not** duplicated in the Manage sheet.
+Pump lights (cannula, insulin, reservoir, battery) hidden; sensor age stays. The MDI status card shows **Suggested insulin** (half of the APS `insulinReq`, current / median over a configurable window, on the same half-size scale as the pen notification), **Predicted BG** (lowest predicted → eventual BG; green when the landing value is in the profile target, orange when it is out of target or dips below target, red when it is outside the 3.9–10.0 mmol/L band or dips below 3.9), **last bolus** (colored by the insulin curve carried by that bolus) and **last basal** (colored by the Lantus curve, shown in whole units). Ages include minutes (`3h 25m`), so a recent dose no longer looks an hour older than it is. The card sits under the status section; its settings are in that section's gear (**Status lights**, where MDI keeps the sensor and MDI groups). Last bolus/basal are **not** duplicated in the Manage sheet.
 
 ### APS plugins
 
@@ -74,14 +74,14 @@ Gated on `Pump.isMDI()`:
 
 Starting points to validate against your own data — **not medical advice**.
 
-Pen suggestions are sized from `insulinReq`, never from a U/h rate, so the pump caps (Max u/h basal, multipliers, SMB/UAM max minutes) are irrelevant and hidden in MDI.
+Pen suggestions are sized from **half of `insulinReq`** (the default SMB micro-bolus split), never from a U/h rate, so the pump caps (Max u/h basal, multipliers, SMB/UAM max minutes) are irrelevant and hidden in MDI.
 
 | Setting | Value | Why |
 | --- | --- | --- |
 | **Max pen bolus suggestion (MDI)** | **4 U** (0.5–15) | Pen-specific cap; raise toward 6–8 U only with experience |
 | **Min pen bolus suggestion (MDI)** | **0.5 U** | Suppresses smaller suggestions |
 | **Pen bolus suggestions (MDI)** | **on** | Master switch for the notifications |
-| **Smooth pen bolus suggestions (MDI)** + window | **off**, 15 min | Sizes from the median `insulinReq`; a one-cycle spike gives no suggestion |
+| **Smooth pen bolus suggestions (MDI)** + window | **off**, 15 min | Sizes from half of the median `insulinReq`; a one-cycle spike gives no suggestion |
 | **Missed Lantus reminder (MDI)** | **on** | Urgent reminder when no Lantus dose is recorded 24 h + grace period after the last one; repeats at the configured interval (default 60 min) |
 | **Missed Lantus grace period / re-raise interval / lookback (MDI)** | **120 min / 60 min / 5 days** | In *Loop → Lantus (MDI)*: grace period added to 24 h, repeat interval, and how far back to look for a recorded dose |
 | **Max bolus** (Safety) | **3 U** | Also caps each suggestion — raise it together with the pen cap or the bigger pen cap does nothing |

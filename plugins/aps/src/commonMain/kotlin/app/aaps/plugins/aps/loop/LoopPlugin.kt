@@ -102,7 +102,6 @@ import kotlinx.serialization.json.putJsonObject
 import kotlin.concurrent.Volatile
 import kotlin.math.abs
 import kotlin.math.floor
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.time.Duration.Companion.seconds
 import dev.zacsweers.metro.IntKey as MetroIntKey
@@ -786,7 +785,7 @@ class LoopPlugin(
                             // type was switched, or from a stale open-loop run.
                             loopNotifier.dismiss()
                             presentCarbsRequiredAlert(resultAfterConstraints)
-                            presentPenBolusSuggestion(resultAfterConstraints, profile)
+                            presentPenBolusSuggestion(resultAfterConstraints)
                         } else if (resultAfterConstraints.isChangeRequested()) {
                             presentSuggestion(resultAfterConstraints.resultAsString())
                         } else {
@@ -848,16 +847,19 @@ class LoopPlugin(
      * step (0.5 U for the MDI pump type). Basal reductions are not administrable and dismiss
      * the suggestion instead.
      *
-     * Sizing uses the engine's own [APSResult.insulinReq] rather than the requested temp rate:
-     * the rate is clamped by the pump-oriented U/h caps (ApsMaxBasal & co), which cap a pen-unit
-     * quantity below the 0.5 U step. U/h caps must never size a pen bolus.
+     * Sizing uses half of the engine's own [APSResult.insulinReq] rather than the requested temp
+     * rate: a full insulinReq is what a 30-minute temp basal delivers, while the engine's
+     * default micro-bolus (and so the closed-loop correction the user is used to) is insulinReq / 2.
+     * The rate itself is clamped by the pump-oriented U/h caps (ApsMaxBasal & co), which cap a
+     * pen-unit quantity below the 0.5 U step. U/h caps must never size a pen bolus. A result that
+     * carries no insulinReq produces no suggestion.
      *
      * MDI settings: [BooleanKey.MdiBolusSuggestionEnabled] (master switch),
      * [DoubleKey.MdiMinBolusSuggestion] (suppress below), [BooleanKey.MdiBolusSuggestionSmoothing]
      * (median insulinReq sizing over [IntKey.MdiBolusSuggestionMedianMinutes]).
      */
     @VisibleForTesting
-    internal suspend fun presentPenBolusSuggestion(result: APSResult, profile: Profile) {
+    internal suspend fun presentPenBolusSuggestion(result: APSResult) {
         val pump = activePlugin.activePump
         val bolusStep = pump.pumpDescription.bolusStep
         if (!preferences.get(BooleanKey.MdiBolusSuggestionEnabled)) {
@@ -874,35 +876,31 @@ class LoopPlugin(
             notificationManager.dismiss(NotificationId.PEN_BOLUS_SUGGESTION)
             return
         }
-        val tempExtraUnits =
-            if (result.isTempBasalRequested)
-                // the APS expresses basal corrections as a 30m temp: extra units = (rate - basal) * 0.5h
-                (result.rate - profile.getBasal()) * T.mins(30).msecs() / T.hours(1).msecs()
-            else 0.0
-        // floor to the pen step BEFORE the constraints: applyBolusConstraints rounds to the
-        // nearest step (0.80 U -> 1.0 U), which would contradict round-down sizing
+        // floor to the pen step BEFORE the constraints: the suggestion must stay rounded down
+        // through SafetyMaxBolus and the pump-step conversion (0.40 U must not become 0.5 U)
         fun floorToStep(value: Double): Double = if (bolusStep > 0) floor(value / bolusStep) * bolusStep else value
 
-        // full insulinReq replaces the halved micro-bolus. Deliberately NOT gated on smb > 0:
+        // half of insulinReq, the same split the engine uses for its micro-bolus
+        // (DetermineBasalSMB: microBolus = insulinReq / 2). Deliberately NOT gated on smb > 0:
         // isClosedLoopAllowed() refuses MDI, so smb is always 0 and that gate would discard
         // insulinReq entirely (before the MDI refusal, smb fed the suggestions instead).
-        val fullInsulinReq =
+        val halvedInsulinReq =
             result.insulinReq
                 ?.takeIf { it > 0 }
-                ?.let { constraintChecker.applyBolusConstraints(ConstraintObject(floorToStep(it), aapsLogger)).value() }
+                ?.let { constraintChecker.applyBolusConstraints(ConstraintObject(floorToStep(it / 2), aapsLogger)).value() }
         // the median governs completely - 0.0 suppresses instead of falling back to the raw
         // value; only an empty window falls back to it
         val smoothedInsulinReq =
             if (preferences.get(BooleanKey.MdiBolusSuggestionSmoothing))
                 medianInsulinReq(result)?.let { median ->
-                    if (median > 0) constraintChecker.applyBolusConstraints(ConstraintObject(floorToStep(median), aapsLogger)).value() else 0.0
+                    if (median > 0) {
+                        constraintChecker.applyBolusConstraints(ConstraintObject(floorToStep(median / 2), aapsLogger)).value()
+                    } else 0.0
                 }
             else null
-        val effectiveInsulinReq = smoothedInsulinReq ?: fullInsulinReq
+        val effectiveInsulinReq = smoothedInsulinReq ?: halvedInsulinReq
         val suggestedUnits = penBolusSuggestion(
-            smb = result.smb,
-            tempExtraUnits = tempExtraUnits,
-            fullInsulinReq = effectiveInsulinReq,
+            halvedInsulinReq = effectiveInsulinReq,
             maxSuggestion = preferences.get(DoubleKey.MdiMaxBolusSuggestion),
             bolusStep = bolusStep
         )
@@ -910,7 +908,7 @@ class LoopPlugin(
             .coerceIn(bolusStep, preferences.get(DoubleKey.MdiMaxBolusSuggestion))
         aapsLogger.debug(
             LTag.APS,
-            "Pen suggestion: insulinReq=$effectiveInsulinReq, suggested=$suggestedUnits U, min=$minSuggestion U, step=$bolusStep U"
+            "Pen suggestion: insulinReq/2=$effectiveInsulinReq, suggested=$suggestedUnits U, min=$minSuggestion U, step=$bolusStep U"
         )
         if (suggestedUnits < minSuggestion) {
             // nothing actionable with a pen
@@ -1282,17 +1280,15 @@ class LoopPlugin(
         internal const val CARBS_ALERT_QUIET_MINUTES = 10
 
         /**
-         * Pen suggestion size: fullInsulinReq ?: (smb + positive temp extra), capped by
-         * maxSuggestion and floored to bolusStep. 0.0 = nothing actionable.
+         * Pen suggestion size: the halved insulinReq capped by maxSuggestion and floored to
+         * bolusStep. 0.0 = nothing actionable, including a result that carries no insulinReq.
          */
         internal fun penBolusSuggestion(
-            smb: Double,
-            tempExtraUnits: Double,
-            fullInsulinReq: Double?,
+            halvedInsulinReq: Double?,
             maxSuggestion: Double,
             bolusStep: Double
         ): Double {
-            val requested = fullInsulinReq ?: (smb + max(0.0, tempExtraUnits))
+            val requested = halvedInsulinReq ?: 0.0
             // round down to the pen's minimum step — under-dosing is safer than over-dosing
             return floor(min(requested, maxSuggestion) / bolusStep) * bolusStep
         }
