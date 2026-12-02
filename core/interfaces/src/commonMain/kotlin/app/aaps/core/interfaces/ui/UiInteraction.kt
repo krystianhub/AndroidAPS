@@ -31,6 +31,12 @@ interface UiInteraction {
     fun runEatReminderAlarm(status: String, title: String) = runAlarm(status, title, AlarmSound.EAT_REMINDER)
 
     /**
+     * MDI: the full-screen reminder that no Lantus (basal) injection was recorded. It rings like
+     * [runAlarm]; [stopMissedLantusAlarm] reaches only this alarm.
+     */
+    fun runMissedLantusAlarm(status: String, title: String) = runAlarm(status, title, AlarmSound.ALARM)
+
+    /**
      * Stops any currently playing alarm (cancels FSI + all sound notifications).
      * Per-AAPS-notification cancellation happens internally inside the implementation module.
      * @param reason A string describing why the alarm is being stopped.
@@ -58,6 +64,13 @@ interface UiInteraction {
      * Only the master's timer calls this. Where the eat alarm is a plain alarm, stopping it is all there is.
      */
     fun stopEatReminderAlarm() = stopAlarm("Eat reminder")
+
+    /**
+     * Silences the alarm from [runMissedLantusAlarm] when it is the alarm shown or muted now, as
+     * when the dose has been recorded or the reminder switched off. An alarm that took its place
+     * keeps ringing. A platform whose [runAlarm] does not bring up a screen leaves it alone.
+     */
+    fun stopMissedLantusAlarm(reason: String) = Unit
 
     companion object {
 

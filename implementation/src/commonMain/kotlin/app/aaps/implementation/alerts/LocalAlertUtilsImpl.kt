@@ -18,6 +18,7 @@ import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.pump.BasalInjection
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.smsCommunicator.SmsCommunicator
+import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.IntKey
@@ -51,6 +52,7 @@ class LocalAlertUtilsImpl(
     private val persistenceLayer: PersistenceLayer,
     private val dateUtil: DateUtil,
     private val notificationManager: NotificationManager,
+    private val uiInteraction: () -> UiInteraction,
     private val appScope: CoroutineScope
 ) : LocalAlertUtils {
 
@@ -211,12 +213,9 @@ class LocalAlertUtilsImpl(
             "Generating missed Lantus reminder. lastDose: " + (lastDose?.let { dateUtil.dateAndTimeString(it) } ?: "none within the lookback window") +
                 " overdue: " + hoursOverdue + " h, delay: " + durationString(delay)
         )
-        notificationManager.dismiss(NotificationId.MISSED_LANTUS_REMINDER)
-        notificationManager.post(
-            id = NotificationId.MISSED_LANTUS_REMINDER,
-            text = rh.gs(CoreUiStrings.missed_lantus_reminder, hoursOverdue),
-            validMinutes = 120,
-            sound = AlarmSound.ALARM
+        uiInteraction().runMissedLantusAlarm(
+            status = rh.gs(CoreUiStrings.missed_lantus_reminder, hoursOverdue),
+            title = rh.gs(config.appName)
         )
     }
 
@@ -235,7 +234,7 @@ class LocalAlertUtilsImpl(
     private fun dismissMissedLantusReminder() {
         if (preferences.get(LocalAlertLongKey.NextMissedLantusReminderAlarm) == 0L) return
         preferences.put(LocalAlertLongKey.NextMissedLantusReminderAlarm, 0L)
-        notificationManager.dismiss(NotificationId.MISSED_LANTUS_REMINDER)
+        uiInteraction().stopMissedLantusAlarm("Missed Lantus reminder no longer due")
     }
 
     /** Delay after the last Lantus injection before reminders start: 24 h + configurable grace period. */

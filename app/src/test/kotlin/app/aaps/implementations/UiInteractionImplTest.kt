@@ -269,4 +269,54 @@ class UiInteractionImplTest : TestBase() {
         verify(eatReminder).stop()
         assertThat(ringingOnWear()).isEmpty()
     }
+
+    /** The missed Lantus reminder is the alarm shown: recording the dose stops it and closes its screen. */
+    @Test
+    fun recordingTheDoseStopsTheMissedLantusAlarmShown() {
+        sut.runMissedLantusAlarm(status = "No Lantus injection", title = "AAPS")
+
+        sut.stopMissedLantusAlarm("Dose recorded")
+
+        verify(notificationManager).muteAllAlarms()
+        assertThat(sentEvents().filterIsInstance<EventAlarmDismissed>()).hasSize(1)
+    }
+
+    /** A pump alarm took the screen after the reminder: recording the dose must leave that alarm ringing. */
+    @Test
+    fun recordingTheDoseLeavesAnAlarmThatTookTheMissedLantusAlarmsPlace() {
+        sut.runMissedLantusAlarm(status = "No Lantus injection", title = "AAPS")
+        sut.runAlarm(status = "Pump unreachable", title = "AAPS")
+
+        sut.stopMissedLantusAlarm("Dose recorded")
+
+        verify(notificationManager, never()).muteAllAlarms()
+        assertThat(sentEvents().filterIsInstance<EventAlarmDismissed>()).isEmpty()
+    }
+
+    /** Muted, then the dose was recorded before the five minutes were over: it must not come back. */
+    @Test
+    fun recordingTheDoseDuringTheMissedLantusMuteStopsTheReRing() {
+        sut.runMissedLantusAlarm(status = "No Lantus injection", title = "AAPS")
+        sut.muteAlarm(5, "Mute 5 min")
+
+        sut.stopMissedLantusAlarm("Dose recorded")
+        minutesPass(6)
+
+        assertThat(ringingOnWear()).hasSize(1)
+        verify(notificationManager, atLeast(2)).muteAllAlarms()
+    }
+
+    /** The re-ring repeats the alarm it was muted from, so recording a dose still stops it. */
+    @Test
+    fun theMissedLantusReRingStaysTheMissedLantusAlarm() {
+        sut.runMissedLantusAlarm(status = "No Lantus injection", title = "AAPS")
+        sut.muteAlarm(5, "Mute 5 min")
+        minutesPass(5)
+
+        sut.stopMissedLantusAlarm("Dose recorded")
+
+        // mute, then the stop after the re-ring
+        verify(notificationManager, atLeast(2)).muteAllAlarms()
+        assertThat(sentEvents().filterIsInstance<EventAlarmDismissed>()).hasSize(1)
+    }
 }

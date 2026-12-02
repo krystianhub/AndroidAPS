@@ -33,6 +33,6 @@ interface LocalAlertUtils {
      */
     suspend fun checkStaleBGAlert()
 
-    /** MDI only: urgent reminder when no Lantus dose was recorded within 24 h + the configured grace period. */
+    /** MDI only: full-screen alarm when no Lantus dose was recorded within 24 h + the configured grace period. */
     suspend fun checkMissedLantusReminder()
 }

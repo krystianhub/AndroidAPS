@@ -73,18 +73,35 @@ class UiInteractionImpl(
     /** The re-ring of a mute, until it rang or a stop or a new alarm ended it. */
     @Volatile private var reRing: Job? = null
 
-    private class Alarm(val status: String, val title: String, val sound: AlarmSound?)
+    /**
+     * The missed Lantus reminder is the alarm shown now, or muted with its re-ring still pending.
+     * A newer alarm takes its place and clears it; a mute restores it after [stopAlarm].
+     */
+    @Volatile private var missedLantusAlarmActive = false
+
+    private class Alarm(val status: String, val title: String, val sound: AlarmSound?, val missedLantus: Boolean = false)
 
     override fun runAlarm(status: String, title: String, sound: AlarmSound?) = runAlarm(status, title, sound, eatReminder = false)
 
     override fun runEatReminderAlarm(status: String, title: String) = runAlarm(status, title, AlarmSound.EAT_REMINDER, eatReminder = true)
 
+    override fun runMissedLantusAlarm(status: String, title: String) =
+        runAlarm(status, title, AlarmSound.ALARM, eatReminder = false, missedLantus = true)
+
     /** [announce] false for the re-ring of a mute: the announcement was written when the alarm first rang. */
-    private fun runAlarm(status: String, title: String, sound: AlarmSound?, eatReminder: Boolean, announce: Boolean = true) {
+    private fun runAlarm(
+        status: String,
+        title: String,
+        sound: AlarmSound?,
+        eatReminder: Boolean,
+        announce: Boolean = true,
+        missedLantus: Boolean = false
+    ) {
         // A new alarm takes the place of a muted one
         reRing?.cancel()
         reRing = null
-        lastAlarm = if (eatReminder) null else Alarm(status, title, sound)
+        lastAlarm = if (eatReminder) null else Alarm(status, title, sound, missedLantus)
+        missedLantusAlarmActive = missedLantus
         eatReminderAlarmShown = eatReminder
         // The watch shows the alarm with Silence and Mute 5 min. It rings the eat alarm by itself, so for that one
         // only the alarm it takes the place of goes away there.
@@ -156,6 +173,7 @@ class UiInteractionImpl(
         // A muted alarm that is stopped does not come back
         reRing?.cancel()
         reRing = null
+        missedLantusAlarmActive = false
         // Every way of stopping the alarm shown comes here (alarm screen, notification Mute or swipe, watch). When it
         // is the "time to eat" alarm, that is the timer's Stop, as on its bar: the timer ends and only its alarm is
         // silenced, other alarms keep sounding. Stopping another alarm leaves the timer alone, also a pump alarm that
@@ -181,15 +199,28 @@ class UiInteractionImpl(
     }
 
     override fun muteAlarm(minutes: Int, reason: String) {
+        val alarm = lastAlarm
         stopAlarm(reason)
-        val alarm = lastAlarm ?: return
+        if (alarm == null) return
+        // The same alarm rings again, so it is still the one a later stop may reach
+        missedLantusAlarmActive = alarm.missedLantus
         reRing = appScope.launch {
             delay(T.mins(minutes.toLong()).msecs())
             reRing = null
             aapsLogger.debug(LTag.CORE, "Alarm rings again after $minutes min: ${alarm.title} - ${alarm.status}")
             // On the main thread, so with the app in front it goes straight to the alarm screen, as every alarm does
-            withContext(Dispatchers.Main) { runAlarm(alarm.status, alarm.title, alarm.sound, eatReminder = false, announce = false) }
+            withContext(Dispatchers.Main) {
+                runAlarm(
+                    alarm.status, alarm.title, alarm.sound, eatReminder = false,
+                    announce = false, missedLantus = alarm.missedLantus
+                )
+            }
         }
+    }
+
+    override fun stopMissedLantusAlarm(reason: String) {
+        if (!missedLantusAlarmActive) return
+        dismissAlarm(reason)
     }
 
     override fun stopEatReminderAlarm() {

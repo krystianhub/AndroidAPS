@@ -1,7 +1,9 @@
 package app.aaps.implementation.alerts
 
 import app.aaps.core.data.model.GV
+import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.model.SourceSensor
+import app.aaps.core.data.model.TE
 import app.aaps.core.data.model.TrendArrow
 import app.aaps.core.data.pump.defs.PumpDescription
 import app.aaps.core.data.time.T
@@ -14,10 +16,12 @@ import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.pump.PumpWithConcentration
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.smsCommunicator.SmsCommunicator
+import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.interfaces.Preferences
+import app.aaps.core.keys.interfaces.TextRef
 import app.aaps.implementation.alerts.keys.LocalAlertLongKey
 import app.aaps.shared.tests.TestBase
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +50,7 @@ class LocalAlertUtilsImplTest : TestBase() {
     @Mock lateinit var persistenceLayer: PersistenceLayer
     @Mock lateinit var dateUtil: DateUtil
     @Mock lateinit var notificationManager: NotificationManager
+    @Mock lateinit var uiInteraction: UiInteraction
     @Mock lateinit var pump: PumpWithConcentration
     @Mock lateinit var pumpDescription: PumpDescription
 
@@ -86,12 +91,16 @@ class LocalAlertUtilsImplTest : TestBase() {
             persistenceLayer,
             dateUtil,
             notificationManager,
+            { uiInteraction },
             testScope
         )
         whenever(dateUtil.now()).thenReturn(now)
         whenever(activePlugin.activePump).thenReturn(pump)
         whenever(pump.pumpDescription).thenReturn(pumpDescription)
         whenever(pumpDescription.hasCustomUnreachableAlertCheck).thenReturn(false)
+        whenever(config.appName).thenReturn(TextRef.Literal("AAPS"))
+        whenever(rh.gs(any<TextRef>())).thenReturn("AAPS")
+        whenever(rh.gs(any<TextRef>(), any())).thenReturn("Lantus injection overdue")
         runTest {
             whenever(persistenceLayer.insertPumpTherapyEventIfNewByTimestamp(any(), any(), any(), any(), any(), any()))
                 .thenReturn(PersistenceLayer.TransactionResult())
@@ -395,5 +404,180 @@ class LocalAlertUtilsImplTest : TestBase() {
 
         // Not even a dismiss: an old reading with the alert off falls through both branches.
         verifyNoInteractions(notificationManager)
+    }
+
+    // -------------------------------------------------------------------------------------------
+    // checkMissedLantusReminder
+    // -------------------------------------------------------------------------------------------
+
+    private fun lantusNote(timestamp: Long, note: String? = "Lantus 20 U"): TE =
+        TE(timestamp = timestamp, type = TE.Type.NOTE, note = note, glucoseUnit = GlucoseUnit.MGDL)
+
+    private fun stubReminderEnabled(enabled: Boolean) {
+        whenever(preferences.get(BooleanKey.MdiMissedLantusReminderEnabled)).thenReturn(enabled)
+        if (enabled) stubReminderTimings()
+    }
+
+    private fun stubReminderTimings(
+        graceMinutes: Int = 120,
+        reRaiseIntervalMinutes: Int = 60,
+        lookbackDays: Int = 5
+    ) {
+        whenever(preferences.get(IntKey.MdiMissedLantusGracePeriodMinutes)).thenReturn(graceMinutes)
+        whenever(preferences.get(IntKey.MdiMissedLantusReRaiseIntervalMinutes)).thenReturn(reRaiseIntervalMinutes)
+        whenever(preferences.get(IntKey.MdiMissedLantusLookbackDays)).thenReturn(lookbackDays)
+    }
+
+    private fun stubNextReminder(time: Long) =
+        whenever(preferences.get(LocalAlertLongKey.NextMissedLantusReminderAlarm)).thenReturn(time)
+
+    private fun stubTherapyEvents(events: List<TE>) = runTest {
+        whenever(persistenceLayer.getTherapyEventDataFromTime(any(), eq(TE.Type.NOTE), eq(false))).thenReturn(events)
+    }
+
+    @Test
+    fun `checkMissedLantusReminder raises the full-screen alarm when overdue`() = runTest {
+        whenever(pump.isMDI()).thenReturn(true)
+        stubReminderEnabled(true)
+        stubNextReminder(0L)
+        stubTherapyEvents(listOf(lantusNote(now - T.hours(27).msecs())))
+
+        localAlertUtils.checkMissedLantusReminder()
+
+        verify(uiInteraction).runMissedLantusAlarm(status = "Lantus injection overdue", title = "AAPS")
+        verify(uiInteraction, never()).stopMissedLantusAlarm(any())
+        verify(preferences).put(LocalAlertLongKey.NextMissedLantusReminderAlarm, now + T.hours(1).msecs())
+    }
+
+    @Test
+    fun `checkMissedLantusReminder does not alert within 24 h + the grace period of the last dose`() = runTest {
+        whenever(pump.isMDI()).thenReturn(true)
+        stubReminderEnabled(true)
+        stubNextReminder(0L)
+        stubTherapyEvents(listOf(lantusNote(now - T.hours(25).msecs())))
+
+        localAlertUtils.checkMissedLantusReminder()
+
+        verifyNoInteractions(uiInteraction)
+        verify(preferences, never()).put(eq(LocalAlertLongKey.NextMissedLantusReminderAlarm), any())
+    }
+
+    @Test
+    fun `checkMissedLantusReminder does not re-alert within the configured interval window`() = runTest {
+        whenever(pump.isMDI()).thenReturn(true)
+        stubReminderEnabled(true)
+        stubNextReminder(now + T.mins(30).msecs())
+        stubTherapyEvents(listOf(lantusNote(now - T.hours(27).msecs())))
+
+        localAlertUtils.checkMissedLantusReminder()
+
+        verifyNoInteractions(uiInteraction)
+    }
+
+    @Test
+    fun `checkMissedLantusReminder reminds again after the configured interval`() = runTest {
+        whenever(pump.isMDI()).thenReturn(true)
+        stubReminderEnabled(true)
+        val nextAlarm = now + T.hours(1).msecs()
+        stubNextReminder(nextAlarm)
+        stubTherapyEvents(listOf(lantusNote(now - T.hours(27).msecs())))
+        whenever(dateUtil.now()).thenReturn(nextAlarm + T.mins(1).msecs())
+
+        localAlertUtils.checkMissedLantusReminder()
+
+        verify(uiInteraction).runMissedLantusAlarm(status = "Lantus injection overdue", title = "AAPS")
+        verify(preferences).put(LocalAlertLongKey.NextMissedLantusReminderAlarm, nextAlarm + T.mins(1).msecs() + T.hours(1).msecs())
+    }
+
+    @Test
+    fun `checkMissedLantusReminder dismisses the alarm when a dose was recorded recently`() = runTest {
+        whenever(pump.isMDI()).thenReturn(true)
+        stubReminderEnabled(true)
+        stubNextReminder(now + T.mins(30).msecs())
+        stubTherapyEvents(listOf(lantusNote(now - T.hours(2).msecs())))
+
+        localAlertUtils.checkMissedLantusReminder()
+
+        verify(uiInteraction).stopMissedLantusAlarm("Missed Lantus reminder no longer due")
+        verify(uiInteraction, never()).runMissedLantusAlarm(any(), any())
+        verify(preferences).put(LocalAlertLongKey.NextMissedLantusReminderAlarm, 0L)
+    }
+
+    @Test
+    fun `checkMissedLantusReminder dismisses the alarm when disabled`() = runTest {
+        whenever(pump.isMDI()).thenReturn(true)
+        stubReminderEnabled(false)
+        stubNextReminder(now + T.mins(30).msecs())
+
+        localAlertUtils.checkMissedLantusReminder()
+
+        verify(uiInteraction).stopMissedLantusAlarm("Missed Lantus reminder no longer due")
+        verify(preferences).put(LocalAlertLongKey.NextMissedLantusReminderAlarm, 0L)
+    }
+
+    @Test
+    fun `checkMissedLantusReminder dismisses the alarm on a pump`() = runTest {
+        whenever(pump.isMDI()).thenReturn(false)
+        stubNextReminder(now + T.mins(30).msecs())
+
+        localAlertUtils.checkMissedLantusReminder()
+
+        verify(uiInteraction).stopMissedLantusAlarm("Missed Lantus reminder no longer due")
+        verify(preferences).put(LocalAlertLongKey.NextMissedLantusReminderAlarm, 0L)
+    }
+
+    @Test
+    fun `checkMissedLantusReminder does not nag a user who never recorded a dose`() = runTest {
+        whenever(pump.isMDI()).thenReturn(true)
+        stubReminderEnabled(true)
+        stubNextReminder(0L)
+        stubTherapyEvents(emptyList())
+
+        localAlertUtils.checkMissedLantusReminder()
+
+        verifyNoInteractions(uiInteraction)
+        verify(preferences, never()).put(eq(LocalAlertLongKey.NextMissedLantusReminderAlarm), any())
+    }
+
+    @Test
+    fun `checkMissedLantusReminder keeps nagging when the dose aged out of the lookback window`() = runTest {
+        whenever(pump.isMDI()).thenReturn(true)
+        stubReminderEnabled(true)
+        stubNextReminder(now - 1)
+        stubTherapyEvents(emptyList())
+
+        localAlertUtils.checkMissedLantusReminder()
+
+        // A running cycle must survive the last dose leaving the window: "no dose in the window"
+        // still means the user is overdue, only by at least the window.
+        verify(uiInteraction).runMissedLantusAlarm(status = "Lantus injection overdue", title = "AAPS")
+    }
+
+    @Test
+    fun `checkMissedLantusReminder honours a custom grace period`() = runTest {
+        whenever(pump.isMDI()).thenReturn(true)
+        stubReminderEnabled(true)
+        stubReminderTimings(graceMinutes = 30)
+        stubNextReminder(0L)
+        stubTherapyEvents(listOf(lantusNote(now - T.hours(25).msecs())))
+
+        localAlertUtils.checkMissedLantusReminder()
+
+        // 25 h > 24 h + 30 min but < the 26 h default, so the custom grace period triggers it.
+        verify(uiInteraction).runMissedLantusAlarm(status = "Lantus injection overdue", title = "AAPS")
+        verify(preferences).put(LocalAlertLongKey.NextMissedLantusReminderAlarm, now + T.mins(60).msecs())
+    }
+
+    @Test
+    fun `checkMissedLantusReminder honours a custom lookback window`() = runTest {
+        whenever(pump.isMDI()).thenReturn(true)
+        stubReminderEnabled(true)
+        stubReminderTimings(lookbackDays = 10)
+        stubNextReminder(0L)
+        stubTherapyEvents(emptyList())
+
+        localAlertUtils.checkMissedLantusReminder()
+
+        verify(persistenceLayer).getTherapyEventDataFromTime(now - T.days(10).msecs(), TE.Type.NOTE, false)
     }
 }

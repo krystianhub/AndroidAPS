@@ -268,10 +268,6 @@ enum class NotificationId(
     // Appended at the END: [fromOrdinal] maps a stored ordinal back to an id.
     PEN_BOLUS_SUGGESTION(LOW, LOOP),
 
-    // MDI fork: no long-acting (Lantus) injection has been recorded for 24 h + the configured grace period.
-    // URGENT because a missed basal leaves the user without basal insulin. Appended at the END.
-    MISSED_LANTUS_REMINDER(URGENT, LOOP),
-
     // MDI fork: a deferred carb entry was unreadable and had to be discarded, so the logged bolus has no
     // carbs. NORMAL: nothing is delivered wrongly, but the user must log the meal by hand. Appended at the END.
     DEFERRED_CARBS_UNREADABLE(NORMAL, LOOP);
