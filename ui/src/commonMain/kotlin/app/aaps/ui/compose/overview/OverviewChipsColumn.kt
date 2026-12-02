@@ -45,6 +45,8 @@ fun OverviewChipsColumn(
     tempTargetReason: TT.Reason?,
     tempTargetSceneManaged: Boolean = false,
     tbrState: TbrState,
+    tbrText: String = "",
+    tbrProgress: Float = 0f,
     /** MDI: the profile/APS target stays visible but can't be edited; temp basal is not applicable. */
     isMdi: Boolean = false,
     iobUiState: IobUiState,
@@ -80,6 +82,8 @@ fun OverviewChipsColumn(
             tempTargetReason = tempTargetReason,
             tempTargetSceneManaged = tempTargetSceneManaged,
             tbrState = tbrState,
+            tbrText = tbrText,
+            tbrProgress = tbrProgress,
             isMdi = isMdi,
             onNavigate = onNavigate,
             onTbrChipClick = onTbrChipClick,
@@ -118,6 +122,8 @@ private fun NarrowChips(
     tempTargetReason: TT.Reason?,
     tempTargetSceneManaged: Boolean,
     tbrState: TbrState,
+    tbrText: String = "",
+    tbrProgress: Float = 0f,
     isMdi: Boolean,
     onNavigate: (NavigationRequest) -> Unit,
     onTbrChipClick: () -> Unit,
@@ -172,6 +178,8 @@ private fun NarrowChips(
         if (!isMdi) {
             TbrChip(
                 state = tbrState,
+                text = tbrText,
+                progress = tbrProgress,
                 onClick = onTbrChipClick
             )
         }

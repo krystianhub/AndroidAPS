@@ -189,10 +189,11 @@ internal class StatusViewModelTest {
             running.incrementAndGet()
             try {
                 gate.await()
+                // Before `running` drops: the test reads this as soon as `running` is 0. Seen on CI as 0 when it came after.
+                tddDone.incrementAndGet()
             } finally {
                 running.decrementAndGet()
             }
-            tddDone.incrementAndGet()
             TDD(timestamp = 0, totalAmount = 12.0)
         }
         val viewModel = newViewModel()
@@ -251,6 +252,31 @@ internal class StatusViewModelTest {
 
         // 4.0 U insulinReq -> 2.0 U suggestion; the median of the one live run is the same
         assertThat(displayed).containsExactly(2.0, 2.0).inOrder()
+        screen.cancelAndJoin()
+    }
+
+    /**
+     * The master sends its patch pump's limit with a display override when the reservoir is above what the
+     * pump can measure. The client shows it with a "+", as the master does, not as a measured 50 U (#5572).
+     */
+    @Test
+    fun `AAPSClient shows a reservoir above the master's measuring range with a plus`() = runBlocking<Unit> {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        givenStatusData()
+        whenever(config.AAPSCLIENT).thenReturn(true)
+        whenever(processedDeviceStatusData.pumpData).thenReturn(ProcessedDeviceStatusData.PumpData().apply {
+            reservoir = 50.0
+            reservoirDisplayOverride = "50+ U"
+        })
+        // doReturn: whenever(...) would call to0Decimal here, and that call counts as a finished refresh
+        doReturn("50").whenever(decimalFormatter).to0Decimal(50.0)
+        whenever(rh.gs(eq(CoreUiStrings.value_with_unit), eq("50+"), any())).thenReturn("50+ U")
+        val viewModel = newViewModel()
+
+        val screen = show(viewModel)
+        awaitValue(finished, 1)
+
+        assertThat(viewModel.uiState.value.insulinStatus?.level).isEqualTo("50+ U")
         screen.cancelAndJoin()
     }
 

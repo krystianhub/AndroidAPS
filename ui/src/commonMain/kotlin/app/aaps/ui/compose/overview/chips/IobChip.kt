@@ -41,7 +41,6 @@ internal fun IobChip(
     showIcon: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val hasValue = state.iobTotal != 0.0
     val haptic = LocalHapticFeedback.current
     // A null onClick (MDI: basal IOB is always zero) makes the chip pure status, like the COB chip.
     // The provider keeps the 48dp minimum touch target out of the layout even when it is clickable.
@@ -59,7 +58,8 @@ internal fun IobChip(
         val chipDescription = stringResource(CoreUiStrings.iob)
         Surface(
             shape = RoundedCornerShape(AapsSpacing.chipCornerRadius),
-            color = if (hasValue) ElementType.INSULIN.color().copy(alpha = 0.2f) else Color.Transparent,
+            // A value, not a state: no fill, the icon carries the colour. See chipShade
+            color = Color.Transparent,
             modifier = modifier
                 .then(
                     if (onClick != null) Modifier.clickable {

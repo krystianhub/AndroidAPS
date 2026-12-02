@@ -17,6 +17,8 @@ import app.aaps.core.interfaces.rx.events.EventShowDialog
 import app.aaps.core.interfaces.stats.TddCalculator
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
+import app.aaps.core.data.time.SystemTimeZone
+import app.aaps.core.interfaces.utils.MidnightTime
 import app.aaps.core.objects.extensions.round
 import app.aaps.core.ui.CoreUiStrings
 import app.aaps.core.ui.extensions.displayText
@@ -145,7 +147,7 @@ class ChipsViewModel(
             val tdd = tddCalculator.calculateToday()
             val estimated = tdd?.icRatio
             val profile = profileFunction.getProfile()
-            val secondsFromMidnight = app.aaps.core.utils.MidnightUtils.secondsFromMidnight(dateUtil.now())
+            val secondsFromMidnight = MidnightTime.secondsFromMidnight(dateUtil.now(), SystemTimeZone.current())
             val profileIc = profile?.getIcTimeFromMidnight(secondsFromMidnight)
             if (estimated == null || profileIc == null) {
                 _icInfo.value = IcInfoUiState(unavailable = true)

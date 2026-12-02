@@ -1,6 +1,6 @@
 # AndroidAPS — MDI fork
 
-Personal fork of [AndroidAPS](https://github.com/nightscout/AndroidAPS), based on upstream **4.0.0**, aimed at **MDI users** — pen users running the app with the virtual pump. Makes the app usable as a decision-support tool with pens.
+Personal fork of [AndroidAPS](https://github.com/nightscout/AndroidAPS), based on upstream **4.0.1**, aimed at **MDI users** — pen users running the app with the virtual pump. Makes the app usable as a decision-support tool with pens.
 
 > ## ⚠️ WARNING
 >

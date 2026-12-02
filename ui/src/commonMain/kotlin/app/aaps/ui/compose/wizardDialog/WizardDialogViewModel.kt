@@ -93,8 +93,8 @@ class WizardDialogViewModel(
     private val automation: Automation,
     private val wizardExecutor: WizardExecutor,
     private val rxBus: RxBus,
-    // Unqualified: @ApplicationScope is a javax qualifier and cannot appear in commonMain. The graph
-    // binds the same instance under both names.
+    // Unqualified: the graph binds the one application scope with and without @ApplicationScope
+    // (AppCoroutineBindings), so this is the same instance.
     private val appScope: CoroutineScope,
     private val commandQueue: CommandQueue
 ) : ViewModel() {
@@ -102,9 +102,8 @@ class WizardDialogViewModel(
     private val _uiState = MutableStateFlow(WizardDialogUiState())
     val uiState: StateFlow<WizardDialogUiState> = _uiState.asStateFlow()
 
+    // A failed delivery is not reported here: the master's executor raises the BOLUS_DELIVERY_FAILED alarm itself
     sealed class SideEffect {
-        data class ShowDeliveryError(val comment: String) : SideEffect()
-        data class ShowTempBasalError(val comment: String) : SideEffect()
 
         /** Close the wizard after the user confirmed the delivery (like the insulin dialog); Cancel keeps it open. */
         data object NavigateBack : SideEffect()
@@ -311,14 +310,15 @@ class WizardDialogViewModel(
 
     fun updateCarbTime(value: Int) {
         val clamped = value.coerceIn(-60, 60)
-        // Eating later turns the "time to eat" alarm on, as in 3.x. Only when the time first becomes positive,
-        // so an alarm the user turned off stays off while they change the minutes.
+        // Eating later turns the "time to eat" alarm on, as in 3.x: when the time becomes positive, but only until the
+        // user sets the switch. An alarm the user turned off stays off for the rest of the dialog, also when the time
+        // goes back to 0 and later again, with "-" or because an emptied field counts as 0 (#5666).
         _uiState.update {
             it.copy(
                 carbTime = clamped,
                 // Deferred carbs and a carb time are mutually exclusive: pick one per run.
                 deferCarbs = it.deferCarbs && clamped == 0,
-                alarmChecked = it.alarmChecked || (it.carbTime <= 0 && clamped > 0)
+                alarmChecked = if (it.alarmSetByUser) it.alarmChecked else it.alarmChecked || (it.carbTime <= 0 && clamped > 0)
             )
         }
         recalculate()
@@ -424,7 +424,7 @@ class WizardDialogViewModel(
     }
 
     fun toggleAlarm(checked: Boolean) {
-        _uiState.update { it.copy(alarmChecked = checked) }
+        _uiState.update { it.copy(alarmChecked = checked, alarmSetByUser = true) }
         recalculate()
     }
 
@@ -612,7 +612,7 @@ class WizardDialogViewModel(
     /**
      * Record-only path (MASTER only — a client always delivers via the master). Used when the master can't deliver
      * (pump not initialized / mode forbids a bolus): log the wizard-calculated treatment + its BolusCalculatorResult
-     * locally via [BolusWizard.executeNormal] with forcedRecordOnly. The DELIVERY path is [deliverManualWizard].
+     * locally via [BolusWizard.executeRecordOnly]. The DELIVERY path is [deliverManualWizard].
      * appScope: the screen pops on confirm, which would cancel viewModelScope before the write runs.
      */
     fun recordOnly() {
@@ -622,18 +622,10 @@ class WizardDialogViewModel(
                 rxBus.send(EventShowDialog.Ok(title = rh.gs(CoreUiStrings.boluswizard), message = rh.gs(CoreUiStrings.deferred_carb_pending)))
                 return@launch
             }
-            wizard?.executeNormal(
-                // ShowDeliveryError is the full screen BOLUS_ERROR alarm, so a command dropped on purpose takes the
-                // plain dialog instead. The record-only path should never see one (it writes straight to the
-                // database and never queues a pump command), but the guard is one line and the alarm is not.
-                onError = { failure ->
-                    if (failure.cancelled) rxBus.send(EventShowDialog.Ok(title = rh.gs(CoreUiStrings.command_cancelled_title), message = failure.comment))
-                    else _sideEffect.tryEmit(SideEffect.ShowDeliveryError(failure.comment))
-                },
+            wizard?.executeRecordOnly(
                 eCarbsGrams = state.eCarbs,
                 eCarbsDelayMinutes = state.eCarbsDelayMinutes + state.carbTime,
-                eCarbsDurationHours = state.eCarbsDurationHours,
-                forcedRecordOnly = true
+                eCarbsDurationHours = state.eCarbsDurationHours
             )
         }
     }
