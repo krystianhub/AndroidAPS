@@ -60,12 +60,12 @@ class IobCobChipsRowTest {
         assertThat(cobTextOffset().value).isGreaterThan(AapsSpacing.chipIconSize.value)
     }
 
-    /** Without a request the two pills stay the same width. */
+    /** Without a request the IOB pill hugs its own text and COB takes the rest of the row. */
     @Test
-    fun equalWidthsWithoutACarbsRequest() {
+    fun iobHugsItsTextWithoutACarbsRequest() {
         setRow(carbsReq = 0, width = WIDE_ROW)
-        assertThat(placedWidth(hasContentDescription(cobLabel)).value)
-            .isWithin(0.5f).of(placedWidth(hasContentDescription(iobLabel)).value)
+        assertThat(placedWidth(hasContentDescription(iobLabel)).value)
+            .isLessThan(placedWidth(hasContentDescription(cobLabel)).value)
     }
 
     /** The appended "16 req" needs room, so COB takes the larger share instead of scrolling. */

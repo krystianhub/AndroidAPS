@@ -194,6 +194,20 @@ fun OverviewScreenSplit(
                         }
                     }
 
+                    // On a client, the client status card comes before the status lights
+                    if (config.AAPSCLIENT) {
+                        val nsClientStatus by graphViewModel.nsClientStatusFlow.collectAsStateWithLifecycle()
+                        val flavorTint = when {
+                            config.AAPSCLIENT3 -> AapsTheme.generalColors.flavorClient3Tint
+                            config.AAPSCLIENT2 -> AapsTheme.generalColors.flavorClient2Tint
+                            else               -> AapsTheme.generalColors.flavorClient1Tint
+                        }
+                        AapsClientStatusCard(
+                            statusData = nsClientStatus,
+                            flavorTint = flavorTint
+                        )
+                    }
+
                     OverviewStatusSection(
                         sensorStatus = statusState.sensorStatus,
                         insulinStatus = statusState.insulinStatus,

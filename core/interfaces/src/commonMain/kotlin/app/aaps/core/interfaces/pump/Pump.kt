@@ -251,7 +251,8 @@ interface Pump {
      */
     fun model(): PumpType
 
-    /**     * MDI fork: true when the user runs multiple daily injections via the virtual pump
+    /**
+     * MDI fork: true when the user runs multiple daily injections via the virtual pump
      * configured as "MDI" (bolus-only capabilities). Prefer this over `is VirtualPump`
      * for MDI-specific behavior, since VirtualPump also covers emulated real pumps
      * (e.g. "Generic AAPS", Accu-Chek Combo) which have temp basal / extended bolus
@@ -259,7 +260,8 @@ interface Pump {
      */
     fun isMDI(): Boolean = model() == PumpType.MDI
 
-    /**     * Serial number
+    /**
+     * Serial number
      *
      * Real serial number from device or "unique" generated for paired pump if not possible
      */

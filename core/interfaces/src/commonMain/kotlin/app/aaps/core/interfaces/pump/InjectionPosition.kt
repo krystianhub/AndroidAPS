@@ -25,20 +25,18 @@ object InjectionPosition {
 
     /**
      * Position of the newest injection carrying one (`pos x` in a bolus or NOTE therapy event).
-     * Records without a position do not consume the [maxLookback] budget, and the lists may arrive
-     * in either order (the DAO `ascending` flag is effectively inverted).
+     * Records without a position are skipped, and the lists may arrive in either order (the DAO
+     * `ascending` flag is effectively inverted).
      */
-    fun findLastPosition(boluses: List<BS>, therapyEvents: List<TE> = emptyList(), maxLookback: Int = 3): Int? =
+    fun findLastPosition(boluses: List<BS>, therapyEvents: List<TE> = emptyList()): Int? =
         (boluses.asSequence()
             .filter { it.type != BS.Type.PRIMING }
             .mapNotNull { bolus -> extractFromNotes(bolus.notes)?.let { position -> InjectionRecord(bolus.timestamp, position) } } +
             therapyEvents.asSequence()
                 .filter { it.type == TE.Type.NOTE }
                 .mapNotNull { event -> extractFromNotes(event.note)?.let { position -> InjectionRecord(event.timestamp, position) } })
-            .sortedByDescending { it.timestamp }
-            .take(maxLookback)
-            .map { it.position }
-            .firstOrNull()
+            .maxByOrNull { it.timestamp }
+            ?.position
 
     private data class InjectionRecord(val timestamp: Long, val position: Int)
 

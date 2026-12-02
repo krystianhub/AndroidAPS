@@ -66,6 +66,7 @@ Gated on `Pump.isMDI()`:
 ### Other
 
 - **Objectives** pre-marked accomplished (screen stays as a checklist).
+- **Full UI by default**: simple mode starts **off** (upstream starts with it on), so the complete settings are visible without toggling it first. An existing stored value is kept.
 - **Derived I:C**: `IC` column in the Statistics TDD table, alongside the restored **Basal %** column (basal share of TDD); tapping the Overview COB icon shows today's I:C vs the profile's, with the difference in g/U and percent, coloured green/red by direction.
 - Removed upstream Git-blocked build restrictions; added a Nix devenv.
 - BG quality check no longer flags regular sub-5-minute sources (e.g. Juggluco/Libre 2 at 1 min).

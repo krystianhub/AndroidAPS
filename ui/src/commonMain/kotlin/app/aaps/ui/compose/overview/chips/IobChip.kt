@@ -1,6 +1,5 @@
 package app.aaps.ui.compose.overview.chips
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -20,7 +19,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.aaps.core.interfaces.navigation.ElementType
@@ -43,7 +41,8 @@ internal fun IobChip(
 ) {
     val haptic = LocalHapticFeedback.current
     // A null onClick (MDI: basal IOB is always zero) makes the chip pure status, like the COB chip.
-    // The provider keeps the 48dp minimum touch target out of the layout even when it is clickable.
+    // The provider keeps the 48dp minimum touch target out of the layout, so the chip keeps its
+    // compact height and stays vertically aligned with its non-clickable siblings.
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         // Name the whole chip, not the icon. state.text is only a bare value like "1.20 U", so
         // without a noun a screen reader cannot tell it from a bolus. It goes on the Surface and
@@ -56,20 +55,10 @@ internal fun IobChip(
         // Measured in ChipAnnouncementTest: the merged node keeps ContentDescription and Text side
         // by side, giving "IOB" then "1.20 U".
         val chipDescription = stringResource(CoreUiStrings.iob)
-        Surface(
-            shape = RoundedCornerShape(AapsSpacing.chipCornerRadius),
-            // A value, not a state: no fill, the icon carries the colour. See chipShade
-            color = Color.Transparent,
-            modifier = modifier
-                .then(
-                    if (onClick != null) Modifier.clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onClick()
-                    } else Modifier
-                )
-                .heightIn(min = AapsSpacing.chipHeight)
-                .semantics { contentDescription = chipDescription }
-        ) {
+        val surfaceModifier = modifier
+            .heightIn(min = AapsSpacing.chipHeight)
+            .semantics { contentDescription = chipDescription }
+        val chipContent: @Composable () -> Unit = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = AapsSpacing.medium, vertical = AapsSpacing.small)
@@ -87,11 +76,24 @@ internal fun IobChip(
                     text = state.text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = if (showIcon) AapsSpacing.medium else 0.dp)
                 )
             }
+        }
+        if (onClick != null) {
+            Surface(
+                onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onClick() },
+                shape = RoundedCornerShape(AapsSpacing.chipCornerRadius),
+                // A value, not a state: no fill, the icon carries the colour. See chipShade
+                color = Color.Transparent,
+                modifier = surfaceModifier
+            ) { chipContent() }
+        } else {
+            Surface(
+                shape = RoundedCornerShape(AapsSpacing.chipCornerRadius),
+                color = Color.Transparent,
+                modifier = surfaceModifier
+            ) { chipContent() }
         }
     }
 }

@@ -92,6 +92,9 @@ class AutosensDataStoreObject : AutosensDataStore {
                 // "mode changed, drop the cache" test in createBucketedData can then never fire, and
                 // BgQualityCheckPlugin reports UNKNOWN instead of clean / recalculated data.
                 it.lastUsed5minCalculation = this.lastUsed5minCalculation
+                // Same reason again: BgQualityCheckPlugin reads this on the published store, and a
+                // dropped value makes the dense-regular branch in processBgData() unreachable.
+                it.dataSpacing = this.dataSpacing
                 it.bgReadings = this.bgReadings.toMutableList()
                 it.autosensDataTable = LongSparseArray<AutosensData>(this.autosensDataTable.size).apply { putAll(this@AutosensDataStoreObject.autosensDataTable) }
                 it.bucketedData = this.bucketedData?.toMutableList()
