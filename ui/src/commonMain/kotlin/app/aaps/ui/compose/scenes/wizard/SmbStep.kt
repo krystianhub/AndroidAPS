@@ -27,7 +27,8 @@ internal fun SmbStep(
     onToggle: (Boolean) -> Unit,
     onUpdate: (SceneAction) -> Unit,
     onBack: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    isMdi: Boolean = false
 ) {
     WizardStepLayout(
         secondaryButton = WizardButton(text = stringResource(CoreUiStrings.back), onClick = onBack),
@@ -45,10 +46,11 @@ internal fun SmbStep(
         ActionToggle(
             label = stringResource(CoreUiStrings.scene_wizard_include_action, stringResource(CoreUiStrings.smb_shortname)),
             checked = state.smbEnabled,
-            onCheckedChange = onToggle
+            onCheckedChange = onToggle,
+            enabled = !isMdi
         )
         AnimatedVisibility(
-            visible = state.smbEnabled,
+            visible = state.smbEnabled && !isMdi,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
@@ -58,6 +60,13 @@ internal fun SmbStep(
                     onUpdate = onUpdate
                 )
             }
+        }
+        if (isMdi) {
+            Text(
+                text = stringResource(CoreUiStrings.pump_action_not_available_mdi),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

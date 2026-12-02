@@ -763,11 +763,11 @@ class AutomationRuntime(
             TriggerHeartRate(triggerDeps),
             TriggerSensorAge(triggerDeps),
             TriggerCannulaAge(triggerDeps),
-            TriggerReservoirLevel(triggerDeps),
             TriggerStepsCount(triggerDeps)
         )
 
         val pump = activePlugin.activePump
+        if (!pump.isMDI()) triggers.add(TriggerReservoirLevel(triggerDeps))
 
         if (pump.pumpDescription.isPatchPump) {
             triggers.add(TriggerPodChange(triggerDeps))

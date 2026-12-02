@@ -10,6 +10,7 @@ import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.profile.EffectiveProfile
 import app.aaps.core.interfaces.pump.BolusProgressData
 import app.aaps.core.interfaces.pump.DetailedBolusInfo
+import app.aaps.core.interfaces.pump.PumpInsulin
 import app.aaps.core.interfaces.pump.PumpSync
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.keys.StringKey
@@ -85,6 +86,38 @@ class VirtualPumpPluginTest : TestBaseWithProfile() {
 
         assertThat(typeList.entries.keys).containsNoneOf("USER", "CACHE")
         assertThat(typeList.entries.keys).contains(PumpType.GENERIC_AAPS.description)
+    }
+
+    /** 4.0.1: null means the reservoir is unknown, and a pen has none. A virtual pump emulating a real one keeps its status. */
+    @Test
+    fun `MDI has no reservoir or battery, an emulated pump keeps the virtual ones`() {
+        whenever(preferences.get(StringKey.VirtualPumpType)).thenReturn(PumpType.ACCU_CHEK_COMBO.description)
+        virtualPumpPlugin.refreshConfiguration()
+        assertThat(virtualPumpPlugin.reservoirLevel.value).isEqualTo(PumpInsulin(50.0))
+        assertThat(virtualPumpPlugin.batteryLevel.value).isEqualTo(50)
+
+        whenever(preferences.get(StringKey.VirtualPumpType)).thenReturn(PumpType.MDI.description)
+        virtualPumpPlugin.refreshConfiguration()
+        assertThat(virtualPumpPlugin.reservoirLevel.value).isNull()
+        assertThat(virtualPumpPlugin.batteryLevel.value).isNull()
+
+        whenever(preferences.get(StringKey.VirtualPumpType)).thenReturn(PumpType.ACCU_CHEK_COMBO.description)
+        virtualPumpPlugin.refreshConfiguration()
+        assertThat(virtualPumpPlugin.reservoirLevel.value).isEqualTo(PumpInsulin(50.0))
+        assertThat(virtualPumpPlugin.batteryLevel.value).isEqualTo(50)
+    }
+
+    /** MDI must never create a TBR or EB record, whatever path asks for one. */
+    @Test
+    fun `MDI refuses temp basal and extended bolus`() = runBlocking {
+        whenever(preferences.get(StringKey.VirtualPumpType)).thenReturn(PumpType.MDI.description)
+        virtualPumpPlugin.refreshConfiguration()
+
+        assertThat(virtualPumpPlugin.setTempBasalAbsolute(1.0, 30, false, PumpSync.TemporaryBasalType.NORMAL).success).isFalse()
+        assertThat(virtualPumpPlugin.setTempBasalPercent(50, 30, false, PumpSync.TemporaryBasalType.NORMAL).success).isFalse()
+        assertThat(virtualPumpPlugin.setExtendedBolus(1.0, 60).success).isFalse()
+        verifyBlocking(pumpSync, never()) { syncTemporaryBasalWithPumpId(any(), any(), any(), any(), any(), any(), any(), any()) }
+        verifyBlocking(pumpSync, never()) { syncExtendedBolusWithPumpId(any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test

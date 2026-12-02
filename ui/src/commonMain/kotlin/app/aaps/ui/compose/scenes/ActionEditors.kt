@@ -173,9 +173,14 @@ internal fun SmbToggleEditor(
 @Composable
 internal fun RunningModeEditor(
     action: SceneAction.LoopModeChange,
-    onUpdate: (SceneAction) -> Unit
+    onUpdate: (SceneAction) -> Unit,
+    isMdi: Boolean = false
 ) {
-    val modes = listOf(
+    val modes = if (isMdi) listOf(
+        RM.Mode.OPEN_LOOP,
+        RM.Mode.DISABLED_LOOP,
+        RM.Mode.SUSPENDED_BY_USER
+    ) else listOf(
         RM.Mode.CLOSED_LOOP,
         RM.Mode.CLOSED_LOOP_LGS,
         RM.Mode.OPEN_LOOP,

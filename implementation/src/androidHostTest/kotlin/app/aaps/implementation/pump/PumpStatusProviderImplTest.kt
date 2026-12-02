@@ -4,10 +4,13 @@ import app.aaps.core.data.model.RM
 import app.aaps.core.data.pump.defs.PumpDescription
 import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.pump.Pump
 import app.aaps.core.interfaces.pump.PumpInsulin
 import app.aaps.core.interfaces.pump.PumpSync
+import app.aaps.core.interfaces.pump.VirtualPump
 import app.aaps.core.interfaces.pump.defs.fillFor
 import app.aaps.core.interfaces.utils.Translator
+import app.aaps.core.keys.BooleanKey
 import app.aaps.shared.tests.TestBaseWithProfile
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
@@ -18,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
 import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 
 /**
@@ -44,7 +48,7 @@ class PumpStatusProviderImplTest : TestBaseWithProfile() {
     fun prepare() = runTest {
         sut = PumpStatusProviderImpl(
             activePlugin, pumpSync, profileFunction, persistenceLayer,
-            rh, dateUtil, decimalFormatter, translator, config
+            rh, dateUtil, decimalFormatter, translator, preferences, config
         )
         whenever(activePlugin.activePump).thenReturn(testPumpPlugin)
         whenever(profileFunction.getProfile()).thenReturn(effectiveProfile)
@@ -113,12 +117,29 @@ class PumpStatusProviderImplTest : TestBaseWithProfile() {
         assertThat(extended.has("LastBolusAmount")).isFalse()
     }
 
-    /** Not known, as after an app start before the pump was read. As 0 Nightscout showed an empty reservoir. */
+    /** A reservoir that is not known is omitted. */
     @Test
     fun `a reservoir that is not known is omitted`() = runTest {
         testPumpPlugin.reservoir = null
 
         assertThat(status().has("reservoir")).isFalse()
+    }
+
+    /** The virtual pump's own "upload pump status to NS" switch still gates its devicestatus. */
+    @Test
+    fun `virtual pump status is omitted when upload is disabled`() = runTest {
+        whenever(activePlugin.activePumpInternal).thenReturn(mock<Pump>(extraInterfaces = arrayOf(VirtualPump::class)))
+        whenever(preferences.get(BooleanKey.VirtualPumpStatusUpload)).thenReturn(false)
+
+        assertThat(status().length()).isEqualTo(0)
+    }
+
+    @Test
+    fun `virtual pump status is uploaded when enabled`() = runTest {
+        whenever(activePlugin.activePumpInternal).thenReturn(mock<Pump>(extraInterfaces = arrayOf(VirtualPump::class)))
+        whenever(preferences.get(BooleanKey.VirtualPumpStatusUpload)).thenReturn(true)
+
+        assertThat(status().has("clock")).isTrue()
     }
 
     /** An empty reservoir is real news and must reach Nightscout, unlike the zero-skipping of the other values. */

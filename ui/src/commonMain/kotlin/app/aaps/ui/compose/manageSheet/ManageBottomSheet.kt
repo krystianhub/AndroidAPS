@@ -84,6 +84,7 @@ fun ManageBottomSheet(
     showCancelExtendedBolus: Boolean,
     showBatteryChange: Boolean,
     showFill: Boolean,
+    showSiteRotation: Boolean = true,
     showAutotune: Boolean,
     showAuthorizedClients: Boolean,
     showPairWithMaster: Boolean,
@@ -118,6 +119,7 @@ fun ManageBottomSheet(
             showCancelExtendedBolus = showCancelExtendedBolus,
             showBatteryChange = showBatteryChange,
             showFill = showFill,
+            showSiteRotation = showSiteRotation,
             showAutotune = showAutotune,
             showAuthorizedClients = showAuthorizedClients,
             showPairWithMaster = showPairWithMaster,
@@ -150,6 +152,7 @@ internal fun ManageBottomSheetContent(
     showCancelExtendedBolus: Boolean,
     showBatteryChange: Boolean = false,
     showFill: Boolean = false,
+    showSiteRotation: Boolean = true,
     showAutotune: Boolean = false,
     showAuthorizedClients: Boolean = false,
     showPairWithMaster: Boolean = false,
@@ -263,13 +266,15 @@ internal fun ManageBottomSheetContent(
                         modifier = modifier
                     )
                 }
-                add(ElementType.SITE_ROTATION) { modifier ->
-                    ManageGridItem(
-                        elementType = ElementType.SITE_ROTATION,
-                        onDismiss = onDismiss,
-                        onNavigate = onNavigate,
-                        modifier = modifier
-                    )
+                if (showSiteRotation) {
+                    add(ElementType.SITE_ROTATION) { modifier ->
+                        ManageGridItem(
+                            elementType = ElementType.SITE_ROTATION,
+                            onDismiss = onDismiss,
+                            onNavigate = onNavigate,
+                            modifier = modifier
+                        )
+                    }
                 }
             }
             if (pumpPlugin != null && showPump) {

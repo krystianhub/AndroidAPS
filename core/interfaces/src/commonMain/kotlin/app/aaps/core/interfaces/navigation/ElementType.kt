@@ -69,9 +69,15 @@ enum class ElementType(
     // FillDialog (site / cartridge); SITE_ROTATION records + edits via the batch channel — all Client-Control-migrated → gated.
     SENSOR_INSERT(category = ElementCategory.DEVICE, searchable = true, visibility = ElementVisibility.MASTER_OR_PAIRED_CLIENT, role = ClientRole.Caregiver),
     BATTERY_CHANGE(category = ElementCategory.DEVICE, searchable = true, visibility = ElementVisibility.MASTER_OR_PAIRED_CLIENT, role = ClientRole.Caregiver),
-    CANNULA_CHANGE(category = ElementCategory.DEVICE, protection = ProtectionCheck.Protection.BOLUS, visibility = ElementVisibility.MASTER_OR_PAIRED_CLIENT, role = ClientRole.Caregiver),
+    CANNULA_CHANGE(
+        category = ElementCategory.DEVICE, protection = ProtectionCheck.Protection.BOLUS,
+        visibility = ElementVisibility { !it.isMdi && (!it.isClient || it.masterOrPairedClient) }, role = ClientRole.Caregiver
+    ),
     FILL(category = ElementCategory.DEVICE, searchable = true, protection = ProtectionCheck.Protection.BOLUS, visibility = ElementVisibility.MASTER_OR_PAIRED_CLIENT, role = ClientRole.Caregiver),
-    SITE_ROTATION(category = ElementCategory.DEVICE, searchable = true, visibility = ElementVisibility.MASTER_OR_PAIRED_CLIENT, role = ClientRole.Caregiver),
+    SITE_ROTATION(
+        category = ElementCategory.DEVICE, searchable = true,
+        visibility = ElementVisibility { !it.isMdi && (!it.isClient || it.masterOrPairedClient) }, role = ClientRole.Caregiver
+    ),
 
     // Basal — both ride Client-Control → CLIENT_PAIRED. Neither can be enacted with a pen.
     TEMP_BASAL(

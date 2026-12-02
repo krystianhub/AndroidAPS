@@ -2,11 +2,15 @@ package app.aaps.plugins.automation
 
 import android.Manifest
 import app.aaps.core.data.model.GlucoseUnit
+import app.aaps.core.data.pump.defs.PumpDescription
+import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.automation.AutomationEvent
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.location.LocationServiceController
 import app.aaps.core.interfaces.logging.UserEntryLogger
+import app.aaps.core.interfaces.pump.PumpWithConcentration
+import app.aaps.core.interfaces.pump.defs.fillFor
 import app.aaps.core.interfaces.receivers.ReceiverStatusStore
 import app.aaps.core.interfaces.scenes.SceneAutomationApi
 import app.aaps.plugins.automation.actions.Action
@@ -14,6 +18,7 @@ import app.aaps.plugins.automation.triggers.TriggerConnector
 import app.aaps.plugins.automation.triggers.TriggerDeps
 import app.aaps.plugins.automation.triggers.TriggerFactory
 import app.aaps.plugins.automation.triggers.TriggerLocation
+import app.aaps.plugins.automation.triggers.TriggerReservoirLevel
 import app.aaps.shared.tests.TestBaseWithProfile
 import app.aaps.shared.tests.generatedTextResolver
 import com.google.common.truth.Truth.assertThat
@@ -171,5 +176,17 @@ class AutomationRuntimeTest : TestBaseWithProfile() {
             assertThat(built).isNotNull()
             assertThat(built!!::class.simpleName).isEqualTo(name)
         }
+    }
+
+    @Test
+    fun `a reservoir trigger is not offered in MDI`() {
+        whenever(profileFunction.getUnits()).thenReturn(GlucoseUnit.MGDL)
+        val pump = mock<PumpWithConcentration>()
+        whenever(pump.isMDI()).thenReturn(true)
+        whenever(pump.pumpDescription).thenReturn(PumpDescription().fillFor(PumpType.MDI))
+        whenever(pump.model()).thenReturn(PumpType.MDI)
+        whenever(activePlugin.activePump).thenReturn(pump)
+
+        assertThat(automationRuntime.getTriggerDummyObjects().filterIsInstance<TriggerReservoirLevel>()).isEmpty()
     }
 }

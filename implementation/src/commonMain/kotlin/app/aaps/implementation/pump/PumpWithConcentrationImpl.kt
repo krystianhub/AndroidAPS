@@ -53,6 +53,9 @@ class PumpWithConcentrationImpl(
     // these conversions can suspend, and 1.0 (the conversion identity) when nothing is in force.
     private val concentration: Double get() = profileFunction.runningICfg.value?.concentration ?: 1.0
 
+    // MDI values are already IU.
+    private val isMdiPump: Boolean get() = activePumpInternal.isMDI()
+
     override fun isConfigured(): Boolean = activePumpInternal.isConfigured()
     /**
      * A driver whose `onStart` threw is not initialized, whatever it says about itself.
@@ -144,6 +147,7 @@ class PumpWithConcentrationImpl(
     override suspend fun deliverTreatment(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult {
         // Priming is in pump units already: it goes to the pump as it is, and its result comes back as it is.
         if (detailedBolusInfo.bolusType == BS.Type.PRIMING) return activePumpInternal.deliverTreatment(detailedBolusInfo)
+        if (isMdiPump) return activePumpInternal.deliverTreatment(detailedBolusInfo)
         if (detailedBolusInfo.insulin > 0.0 && profileFunction.isConcentrationChangePending()) return refusedConcentrationChangePending()
         // Read once, so the way back uses the same factor as the way in.
         val concentration = concentration
@@ -218,8 +222,9 @@ class PumpWithConcentrationImpl(
         }
     }
 
-    /** In insulin units: the driver's step for the same amount in pump units, converted back. */
+    /** In insulin units: the driver's step for the same amount in pump units, converted back. MDI's is already IU. */
     override fun bolusStepSize(amount: Double): Double {
+        if (isMdiPump) return activePumpInternal.bolusStepSize(amount)
         val conc = concentration
         return toInsulinUnits(activePumpInternal.bolusStepSize(amount / conc), conc)
     }
@@ -227,6 +232,7 @@ class PumpWithConcentrationImpl(
     /** PumpWithConcentration.pumpDescription should be used instead of Pump.pumpDescription outside Pump Driver to have corrected values */
     override val pumpDescription: PumpDescription
         get() {
+            if (isMdiPump) return activePumpInternal.pumpDescription
             val conc = concentration
             return if (conc != 1.0) {
                 activePumpInternal.pumpDescription.clone().also {

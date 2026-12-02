@@ -36,6 +36,8 @@ class ElementAvailability(
         // unavailable entries from the saved toolbar for good.
         ElementType.FILL           -> activePlugin.activePump.pumpDescription.isRefillingCapable
         ElementType.BATTERY_CHANGE -> activePlugin.activePump.let { it.pumpDescription.isBatteryReplaceable || it.isBatteryChangeLoggingEnabled() }
+        ElementType.CANNULA_CHANGE,
+        ElementType.SITE_ROTATION   -> !activePlugin.activePump.isMDI()
 
         else                       -> true
     }

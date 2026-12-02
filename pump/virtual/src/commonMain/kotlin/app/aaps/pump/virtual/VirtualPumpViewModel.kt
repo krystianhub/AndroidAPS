@@ -150,7 +150,7 @@ class VirtualPumpViewModel(
             rh.gs(CoreUiStrings.units_format_percent, level)
         }
 
-        val reservoir = ch.insulinAmountString(virtualPumpPlugin.reservoirLevel.value)
+        val reservoir = virtualPumpPlugin.reservoirLevel.value?.let { ch.insulinAmountString(it) }
 
         // Common rows from shared builder
         val commonRows = stateBuilder.buildCommonRows(

@@ -24,7 +24,8 @@ internal fun RunningModeStep(
     onToggle: (Boolean) -> Unit,
     onUpdate: (SceneAction) -> Unit,
     onBack: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    isMdi: Boolean = false
 ) {
     WizardStepLayout(
         secondaryButton = WizardButton(text = stringResource(CoreUiStrings.back), onClick = onBack),
@@ -52,7 +53,8 @@ internal fun RunningModeStep(
             Column(verticalArrangement = Arrangement.spacedBy(AapsSpacing.medium)) {
                 RunningModeEditor(
                     action = state.runningModeAction,
-                    onUpdate = onUpdate
+                    onUpdate = onUpdate,
+                    isMdi = isMdi
                 )
             }
         }

@@ -25,6 +25,7 @@ import org.mockito.kotlin.whenever
  *  - CALIBRATION → when XDrip is enabled OR a non-default calibration override plugin is active
  *  - FILL → only when the pump can be refilled (not on patch pumps)
  *  - BATTERY_CHANGE → when the pump battery is replaceable OR battery change logging is enabled
+ *  - CANNULA_CHANGE / SITE_ROTATION → not with a pen (MDI)
  *  - everything else → always available
  */
 class ElementAvailabilityTest : TestBase() {
@@ -164,6 +165,22 @@ class ElementAvailabilityTest : TestBase() {
         assertThat(elementAvailability.isAvailable(ElementType.BATTERY_CHANGE)).isFalse()
     }
 
+    // -------- CANNULA_CHANGE / SITE_ROTATION --------
+
+    @Test
+    fun cannulaChangeAndSiteRotation_areAvailable_onPump() {
+        stubPump()
+        assertThat(elementAvailability.isAvailable(ElementType.CANNULA_CHANGE)).isTrue()
+        assertThat(elementAvailability.isAvailable(ElementType.SITE_ROTATION)).isTrue()
+    }
+
+    @Test
+    fun cannulaChangeAndSiteRotation_areUnavailable_inMdi() {
+        stubPump(mdi = true)
+        assertThat(elementAvailability.isAvailable(ElementType.CANNULA_CHANGE)).isFalse()
+        assertThat(elementAvailability.isAvailable(ElementType.SITE_ROTATION)).isFalse()
+    }
+
     // -------- Default branch --------
 
     @Test
@@ -171,7 +188,10 @@ class ElementAvailabilityTest : TestBase() {
         // Every type except the CGM/calibration and pump entries falls through to `true`. Looping
         // catches the case where someone adds a new entry to the gating `when` without
         // intentional defaults — this test will start failing for the new type.
-        val gated = setOf(ElementType.CGM_XDRIP, ElementType.CGM_DEX, ElementType.CALIBRATION, ElementType.FILL, ElementType.BATTERY_CHANGE)
+        val gated = setOf(
+            ElementType.CGM_XDRIP, ElementType.CGM_DEX, ElementType.CALIBRATION, ElementType.FILL,
+            ElementType.BATTERY_CHANGE, ElementType.CANNULA_CHANGE, ElementType.SITE_ROTATION
+        )
         ElementType.entries
             .filterNot { it in gated }
             .forEach { type ->
@@ -181,7 +201,7 @@ class ElementAvailabilityTest : TestBase() {
 
     // -------- helpers --------
 
-    private fun stubPump(refill: Boolean = false, battery: Boolean = false, batteryLogging: Boolean = false) {
+    private fun stubPump(refill: Boolean = false, battery: Boolean = false, batteryLogging: Boolean = false, mdi: Boolean = false) {
         val description = PumpDescription().apply {
             isRefillingCapable = refill
             isBatteryReplaceable = battery
@@ -189,6 +209,7 @@ class ElementAvailabilityTest : TestBase() {
         val pump = mock<PumpWithConcentration>()
         whenever(pump.pumpDescription).thenReturn(description)
         whenever(pump.isBatteryChangeLoggingEnabled()).thenReturn(batteryLogging)
+        whenever(pump.isMDI()).thenReturn(mdi)
         whenever(activePlugin.activePump).thenReturn(pump)
     }
 

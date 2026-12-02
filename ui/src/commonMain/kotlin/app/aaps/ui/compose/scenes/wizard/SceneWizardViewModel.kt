@@ -12,6 +12,7 @@ import app.aaps.core.data.model.SceneAction
 import app.aaps.core.data.model.SceneEndAction
 import app.aaps.core.data.model.TE
 import app.aaps.core.data.model.TTPreset
+import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.profile.ProfileRepository
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.resources.TextResolver
@@ -53,8 +54,11 @@ class SceneWizardViewModel(
     private val preferences: Preferences,
     private val translator: Translator,
     private val dateUtil: DateUtil,
-    private val rh: TextResolver
+    private val rh: TextResolver,
+    private val activePlugin: ActivePlugin
 ) : ViewModel() {
+
+    val isMdi: Boolean get() = activePlugin.activePump.isMDI()
 
     companion object {
 
@@ -68,6 +72,8 @@ class SceneWizardViewModel(
         const val STEP_DURATION = 7
         const val STEP_CHAIN = 8
         const val STEP_NAME_ICON = 9
+
+        private val MDI_RUNNING_MODES = setOf(RM.Mode.OPEN_LOOP, RM.Mode.DISABLED_LOOP, RM.Mode.SUSPENDED_BY_USER)
     }
 
     /** What the step dots show: [step] of [total], 0-based, counted from the first step that has dots. */
@@ -121,11 +127,12 @@ class SceneWizardViewModel(
     }
 
     private fun loadScene(scene: Scene) {
-        val profileAction = scene.actions.filterIsInstance<SceneAction.ProfileSwitch>().firstOrNull()
-        val ttAction = scene.actions.filterIsInstance<SceneAction.TempTarget>().firstOrNull()
-        val smbAction = scene.actions.filterIsInstance<SceneAction.SmbToggle>().firstOrNull()
-        val loopModeAction = scene.actions.filterIsInstance<SceneAction.LoopModeChange>().firstOrNull()
-        val carePortalAction = scene.actions.filterIsInstance<SceneAction.CarePortalEvent>().firstOrNull()
+        val actions = scene.actions.forMdi(isMdi)
+        val profileAction = actions.filterIsInstance<SceneAction.ProfileSwitch>().firstOrNull()
+        val ttAction = actions.filterIsInstance<SceneAction.TempTarget>().firstOrNull()
+        val smbAction = actions.filterIsInstance<SceneAction.SmbToggle>().firstOrNull()
+        val loopModeAction = actions.filterIsInstance<SceneAction.LoopModeChange>().firstOrNull()
+        val carePortalAction = actions.filterIsInstance<SceneAction.CarePortalEvent>().firstOrNull()
 
         _state.value = WizardState(
             currentStep = STEP_PROFILE,
@@ -137,7 +144,7 @@ class SceneWizardViewModel(
             profileAction = profileAction ?: SceneAction.ProfileSwitch(profileName = "", percentage = 100),
             ttAction = ttAction,
             smbAction = smbAction ?: SceneAction.SmbToggle(enabled = false),
-            runningModeAction = loopModeAction ?: SceneAction.LoopModeChange(mode = RM.Mode.CLOSED_LOOP_LGS),
+            runningModeAction = loopModeAction ?: SceneAction.LoopModeChange(mode = if (isMdi) RM.Mode.OPEN_LOOP else RM.Mode.CLOSED_LOOP_LGS),
             carePortalAction = carePortalAction ?: SceneAction.CarePortalEvent(type = TE.Type.EXERCISE),
             durationMinutes = scene.defaultDurationMinutes,
             chainTargetId = (scene.endAction as? SceneEndAction.ChainScene)?.sceneId
@@ -167,26 +174,41 @@ class SceneWizardViewModel(
 
     fun translateEventType(type: TE.Type): String = translator.translate(type)
 
+    /** In MDI, drop SMB and pump-only modes; a pump-disconnect scene becomes a loop suspend. */
+    private fun List<SceneAction>.forMdi(isMdi: Boolean): List<SceneAction> =
+        if (!isMdi) this else mapNotNull {
+            when (it) {
+                is SceneAction.SmbToggle     -> null
+                is SceneAction.LoopModeChange -> when (it.mode) {
+                    RM.Mode.OPEN_LOOP, RM.Mode.DISABLED_LOOP, RM.Mode.SUSPENDED_BY_USER -> it
+                    RM.Mode.DISCONNECTED_PUMP -> it.copy(mode = RM.Mode.SUSPENDED_BY_USER)
+                    else                      -> null
+                }
+                else                          -> it
+            }
+        }
+
     fun selectTemplate(template: SceneTemplate) {
+        val actions = template.defaultActions.forMdi(isMdi)
         // KClass.isInstance rather than Class.isInstance: the same test, without JVM reflection.
-        val hasAction = { cls: KClass<*> -> template.defaultActions.any { cls.isInstance(it) } }
+        val hasAction = { cls: KClass<*> -> actions.any { cls.isInstance(it) } }
 
         // Determine default TT action: use user's preset matching the template reason, or null (no pre-selection)
-        val templateTt = template.defaultActions.filterIsInstance<SceneAction.TempTarget>().firstOrNull()
+        val templateTt = actions.filterIsInstance<SceneAction.TempTarget>().firstOrNull()
         val matchingPreset = templateTt?.let { tt -> ttPresets.firstOrNull { it.reason == tt.reason } }
         val ttAction = matchingPreset?.let { SceneAction.TempTarget(reason = it.reason, targetMgdl = it.targetValue) }
 
-        val carePortalAction = template.defaultActions.filterIsInstance<SceneAction.CarePortalEvent>().firstOrNull()
+        val carePortalAction = actions.filterIsInstance<SceneAction.CarePortalEvent>().firstOrNull()
             ?: SceneAction.CarePortalEvent(type = TE.Type.EXERCISE)
 
-        val profileAction = template.defaultActions.filterIsInstance<SceneAction.ProfileSwitch>().firstOrNull()
+        val profileAction = actions.filterIsInstance<SceneAction.ProfileSwitch>().firstOrNull()
             ?: SceneAction.ProfileSwitch(profileName = "", percentage = 100)
 
-        val smbAction = template.defaultActions.filterIsInstance<SceneAction.SmbToggle>().firstOrNull()
+        val smbAction = actions.filterIsInstance<SceneAction.SmbToggle>().firstOrNull()
             ?: SceneAction.SmbToggle(enabled = false)
 
-        val loopModeAction = template.defaultActions.filterIsInstance<SceneAction.LoopModeChange>().firstOrNull()
-            ?: SceneAction.LoopModeChange(mode = RM.Mode.CLOSED_LOOP_LGS)
+        val loopModeAction = actions.filterIsInstance<SceneAction.LoopModeChange>().firstOrNull()
+            ?: SceneAction.LoopModeChange(mode = if (isMdi) RM.Mode.OPEN_LOOP else RM.Mode.CLOSED_LOOP_LGS)
 
         val templateName = rh.gs(template.nameResId)
 
@@ -235,11 +257,18 @@ class SceneWizardViewModel(
     }
 
     fun setSmbEnabled(enabled: Boolean) {
+        if (isMdi) return
         _state.update { it.copy(smbEnabled = enabled) }
     }
 
     fun setLoopModeEnabled(enabled: Boolean) {
-        _state.update { it.copy(runningModeEnabled = enabled) }
+        _state.update {
+            when {
+                isMdi && enabled && it.runningModeAction.mode !in MDI_RUNNING_MODES ->
+                    it.copy(runningModeEnabled = true, runningModeAction = it.runningModeAction.copy(mode = RM.Mode.OPEN_LOOP))
+                else -> it.copy(runningModeEnabled = enabled)
+            }
+        }
     }
 
     fun setCarePortalEnabled(enabled: Boolean) {
@@ -255,11 +284,13 @@ class SceneWizardViewModel(
     }
 
     fun updateSmbAction(action: SceneAction) {
+        if (isMdi) return
         if (action is SceneAction.SmbToggle) _state.update { it.copy(smbAction = action) }
     }
 
     fun updateLoopModeAction(action: SceneAction) {
-        if (action is SceneAction.LoopModeChange) _state.update { it.copy(runningModeAction = action) }
+        if (action is SceneAction.LoopModeChange && (!isMdi || action.mode in MDI_RUNNING_MODES))
+            _state.update { it.copy(runningModeAction = action) }
     }
 
     fun updateCarePortalAction(action: SceneAction) {
@@ -296,8 +327,8 @@ class SceneWizardViewModel(
         val actions = buildList {
             if (s.profileEnabled) add(s.profileAction)
             if (s.ttEnabled && s.ttAction != null) add(s.ttAction)
-            if (s.smbEnabled) add(s.smbAction)
-            if (s.runningModeEnabled) add(s.runningModeAction)
+            if (s.smbEnabled && !isMdi) add(s.smbAction)
+            if (s.runningModeEnabled && (!isMdi || s.runningModeAction.mode in MDI_RUNNING_MODES)) add(s.runningModeAction)
             if (s.carePortalEnabled) add(s.carePortalAction)
         }
 

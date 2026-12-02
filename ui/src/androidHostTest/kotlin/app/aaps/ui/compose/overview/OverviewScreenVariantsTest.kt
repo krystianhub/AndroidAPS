@@ -11,6 +11,9 @@ import app.aaps.core.data.model.RM
 import app.aaps.core.interfaces.overview.graph.TbrState
 import app.aaps.core.ui.compose.preference.PreferenceSubScreenDef
 import app.aaps.ui.compose.main.TempTargetChipState
+import app.aaps.ui.compose.overview.chips.CobUiState
+import app.aaps.ui.compose.overview.chips.IobUiState
+import app.aaps.ui.compose.overview.chips.SensitivityUiState
 import app.aaps.ui.compose.testing.AapsScreenFixture
 import app.aaps.ui.compose.testing.OverviewViewModelFixture
 import app.aaps.ui.compose.testing.setAapsContent
@@ -141,6 +144,38 @@ class OverviewScreenVariantsTest {
                 )
             }
         }
+    }
+
+    // ---------------------------------------------------------------- chips
+
+    /** A TT from a scene/automation/sync changes the APS target in MDI too, so it must be visible, just not editable. */
+    @Test
+    fun `MDI shows an active temp target read-only`() {
+        compose.setAapsContent(screen) {
+            OverviewChipsColumn(
+                runningMode = RM.Mode.OPEN_LOOP,
+                runningModeText = RM_TEXT,
+                runningModeRemaining = "",
+                runningModeProgress = 0f,
+                profileName = PROFILE_NAME,
+                isProfileModified = false,
+                profileProgress = 0f,
+                tempTargetText = TT_TEXT,
+                tempTargetState = TempTargetChipState.Active,
+                tempTargetProgress = 0f,
+                tempTargetReason = null,
+                tbrState = TbrState.NONE,
+                isMdi = true,
+                iobUiState = IobUiState(),
+                cobUiState = CobUiState(),
+                sensitivityUiState = SensitivityUiState(),
+                onNavigate = {},
+                onTbrChipClick = {},
+                onIobChipClick = {}
+            )
+        }
+
+        compose.onNodeWithText(TT_TEXT).assertIsDisplayed()
     }
 
     // ---------------------------------------------------------------- BG circle

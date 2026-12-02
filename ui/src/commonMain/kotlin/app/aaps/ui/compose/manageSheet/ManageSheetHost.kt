@@ -55,6 +55,7 @@ fun ManageSheetHost(
             showCancelExtendedBolus = manageState.showCancelExtendedBolus,
             showBatteryChange = manageState.showBatteryChange,
             showFill = manageState.showFill,
+            showSiteRotation = manageState.showSiteRotation,
             showAutotune = manageState.showAutotune,
             showAuthorizedClients = manageState.showAuthorizedClients,
             showPairWithMaster = manageState.showPairWithMaster,

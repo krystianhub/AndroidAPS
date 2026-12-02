@@ -160,8 +160,7 @@ private fun NarrowChips(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AapsSpacing.small)
     ) {
-        // A real temp target can only be a leftover in MDI; hide it rather than offer editing.
-        if (tempTargetText.isNotEmpty() && (!isMdi || tempTargetState != TempTargetChipState.Active)) {
+        if (tempTargetText.isNotEmpty()) {
             TempTargetChip(
                 targetText = tempTargetText,
                 state = tempTargetState,

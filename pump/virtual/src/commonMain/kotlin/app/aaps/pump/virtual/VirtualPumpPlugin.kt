@@ -169,8 +169,8 @@ open class VirtualPumpPlugin(
         val newScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
         scope = newScope
         preferences.observe(StringKey.VirtualPumpType).drop(1).collectResilient(newScope, aapsLogger, LTag.PUMP) { refreshConfiguration() }
-        batteryPercentFlow.collectResilient(newScope, aapsLogger, LTag.PUMP) { _batteryLevel.value = it }
-        reservoirInUnitsFlow.collectResilient(newScope, aapsLogger, LTag.PUMP) { _reservoirLevel.value = PumpInsulin(it.toDouble()) }
+        batteryPercentFlow.collectResilient(newScope, aapsLogger, LTag.PUMP) { updateBattery(it) }
+        reservoirInUnitsFlow.collectResilient(newScope, aapsLogger, LTag.PUMP) { updateReservoir(it) }
         refreshConfiguration()
     }
 
@@ -215,11 +215,19 @@ open class VirtualPumpPlugin(
 
     override fun isThisProfileSet(profile: PumpProfile): Boolean = runBlocking { pumpSync.expectedPumpState() }.profile?.isEqual(profile) == true
 
-    private val _reservoirLevel = MutableStateFlow(PumpInsulin(0.0))
-    override val reservoirLevel: StateFlow<PumpInsulin> = _reservoirLevel
+    private val _reservoirLevel = MutableStateFlow<PumpInsulin?>(null)
+    override val reservoirLevel: StateFlow<PumpInsulin?> = _reservoirLevel
+
+    private fun updateReservoir(units: Int) {
+        _reservoirLevel.value = if (isMDI()) null else PumpInsulin(units.toDouble())
+    }
 
     private val _batteryLevel = MutableStateFlow<Int?>(null)
     override val batteryLevel: StateFlow<Int?> = _batteryLevel
+
+    private fun updateBattery(percent: Int) {
+        _batteryLevel.value = if (isMDI()) null else percent
+    }
 
     override val baseBasalRate: PumpRate
         get() = PumpRate(runBlocking { pumpSync.expectedPumpState() }.profile?.getBasal() ?: 0.0)
@@ -292,7 +300,15 @@ open class VirtualPumpPlugin(
     }
 
     override fun stopBolusDelivering() {}
+
+    /** MDI has no pump to enact a temp basal, extended bolus or SMB on; refuse before anything is recorded. */
+    private fun refusedInMdi(action: String): PumpEnactResult {
+        aapsLogger.warn(LTag.PUMP, "$action refused: the active pump is MDI")
+        return pumpEnactResultProvider().success(false).enacted(false).comment(rh.gs(CoreUiStrings.pump_action_not_available_mdi))
+    }
+
     override suspend fun setTempBasalAbsolute(absoluteRate: Double, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
+        if (isMDI()) return refusedInMdi("Temp basal")
         val result = pumpEnactResultProvider()
         result.success = true
         result.enacted = true
@@ -316,6 +332,7 @@ open class VirtualPumpPlugin(
     }
 
     override suspend fun setTempBasalPercent(percent: Int, durationInMinutes: Int, enforceNew: Boolean, tbrType: PumpSync.TemporaryBasalType): PumpEnactResult {
+        if (isMDI()) return refusedInMdi("Temp basal")
         val result = pumpEnactResultProvider()
         result.success = true
         result.enacted = true
@@ -340,6 +357,7 @@ open class VirtualPumpPlugin(
     }
 
     override suspend fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult {
+        if (isMDI()) return refusedInMdi("Extended bolus")
         val result = cancelExtendedBolus()
         if (!result.success) return result
         result.success = true
@@ -426,6 +444,8 @@ open class VirtualPumpPlugin(
         aapsLogger.debug(LTag.PUMP, "New pump configuration found ($pumpTypeNew), changing from previous (${pumpTypeFlow.value})")
         pumpDescription.fillFor(pumpTypeNew)
         _pumpTypeFlow.value = pumpTypeNew
+        updateReservoir(reservoirInUnitsFlow.value)
+        updateBattery(batteryPercentFlow.value)
     }
 
     override suspend fun timezoneOrDSTChanged(timeChangeType: TimeChangeType) {}

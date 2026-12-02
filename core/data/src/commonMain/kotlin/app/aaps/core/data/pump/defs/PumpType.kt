@@ -353,6 +353,7 @@ enum class PumpType(
     MDI(
         description = "MDI",
         manufacturer = ManufacturerType.AAPS,
+        // IU, not pump units: a pen dials 0.5 U at every concentration.
         bolusSize = 0.5,
         model = "MDI",
         // No temp basal / extended bolus settings on purpose: MDI delivers insulin by pen and

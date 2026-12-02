@@ -195,6 +195,7 @@ class ManageViewModel(
                     showHistoryBrowser = profile != null,
                     showBatteryChange = pumpDescription.isBatteryReplaceable || pump.isBatteryChangeLoggingEnabled(),
                     showFill = pumpDescription.isRefillingCapable && isInitialized,
+                    showSiteRotation = !pump.isMDI(),
                     showAutotune = showAutotune,
                     showAuthorizedClients = preferences.get(BooleanKey.NsClient3UseWs) && !config.AAPSCLIENT,
                     showPairWithMaster = config.AAPSCLIENT && preferences.get(BooleanKey.NsClient3UseWs),

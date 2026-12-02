@@ -401,11 +401,26 @@ class SceneExecutor(
         return result
     }
 
+    // MDI has no pump: SMB and closed-loop/LGS/disconnect actions would act on a pump it does not have.
+    private fun isActionSupportedInMdi(action: SceneAction): Boolean = when (action) {
+        is SceneAction.SmbToggle     -> false
+        is SceneAction.LoopModeChange -> action.mode in MDI_RUNNING_MODES
+        else                          -> true
+    }
+
     private suspend fun executeAction(
         action: SceneAction,
         sceneDurationMinutes: Int,
         now: Long
     ): SceneExecutionResult.ActionResult {
+        if (activePlugin.activePump.isMDI() && !isActionSupportedInMdi(action)) {
+            aapsLogger.info(LTag.UI, "Scene action $action is not available in MDI")
+            return SceneExecutionResult.ActionResult(
+                action = action,
+                success = false,
+                errorMessage = rh.gs(CoreUiStrings.pump_action_not_available_mdi)
+            )
+        }
         return try {
             when (action) {
                 is SceneAction.TempTarget      -> {
@@ -700,5 +715,8 @@ class SceneExecutor(
         // A parked (prepared-but-not-committed) scene older than this is discarded on the next prepare — an
         // abandoned confirmation can't be committed long after the fact. Comfortably covers the round-trip window.
         private const val PARK_TTL_MS = 2L * 60L * 1000L
+
+        /** Running modes a pen can be in. */
+        private val MDI_RUNNING_MODES = setOf(RM.Mode.OPEN_LOOP, RM.Mode.DISABLED_LOOP, RM.Mode.SUSPENDED_BY_USER)
     }
 }

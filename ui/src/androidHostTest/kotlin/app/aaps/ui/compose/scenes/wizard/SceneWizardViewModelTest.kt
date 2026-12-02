@@ -1,10 +1,13 @@
 package app.aaps.ui.compose.scenes.wizard
 
 import androidx.lifecycle.SavedStateHandle
+import app.aaps.core.data.model.RM
 import app.aaps.core.data.model.Scene
 import app.aaps.core.data.model.SceneAction
+import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.profile.ProfileRepository
 import app.aaps.core.interfaces.profile.ProfileUtil
+import app.aaps.core.interfaces.pump.PumpWithConcentration
 import app.aaps.core.interfaces.scenes.SceneStore
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.Translator
@@ -35,6 +38,8 @@ internal class SceneWizardViewModelTest {
     @Mock private lateinit var preferences: Preferences
     @Mock private lateinit var translator: Translator
     @Mock private lateinit var dateUtil: DateUtil
+    @Mock private lateinit var activePlugin: ActivePlugin
+    @Mock private lateinit var pump: PumpWithConcentration
 
     private lateinit var sut: SceneWizardViewModel
 
@@ -49,9 +54,10 @@ internal class SceneWizardViewModelTest {
         whenever(sceneRepository.getScenes()).thenReturn(emptyList())
         // ttPresets getter (used by selectTemplate) parses this blob.
         whenever(preferences.get(StringNonKey.TempTargetPresets)).thenReturn("[]")
+        whenever(activePlugin.activePump).thenReturn(pump)
         sut = SceneWizardViewModel(
             SavedStateHandle(), sceneRepository, profileRepository, profileUtil,
-            preferences, translator, dateUtil, generatedTextResolver()
+            preferences, translator, dateUtil, generatedTextResolver(), activePlugin
         )
     }
 
@@ -145,6 +151,39 @@ internal class SceneWizardViewModelTest {
     }
 
     @Test
+    fun `MDI templates drop SMB and pump-only running modes`() {
+        whenever(pump.isMDI()).thenReturn(true)
+
+        sut.selectTemplate(SceneTemplate.SICK_DAY_VOMITING)
+
+        val state = sut.state.value
+        assertThat(state.profileEnabled).isTrue()
+        assertThat(state.smbEnabled).isFalse()
+        assertThat(state.runningModeEnabled).isFalse()
+        assertThat(state.carePortalEnabled).isTrue()
+    }
+
+    @Test
+    fun `MDI maps a pump-disconnect scene to a user suspend`() {
+        whenever(pump.isMDI()).thenReturn(true)
+
+        sut.selectTemplate(SceneTemplate.BATHING)
+
+        val state = sut.state.value
+        assertThat(state.runningModeEnabled).isTrue()
+        assertThat(state.runningModeAction.mode).isEqualTo(RM.Mode.SUSPENDED_BY_USER)
+    }
+
+    @Test
+    fun `MDI cannot enable SMB`() {
+        whenever(pump.isMDI()).thenReturn(true)
+
+        sut.setSmbEnabled(true)
+
+        assertThat(sut.state.value.smbEnabled).isFalse()
+    }
+
+    @Test
     fun `selectTemplate BLANK jumps to profile step with no actions and empty name`() {
 
         sut.selectTemplate(SceneTemplate.BLANK)
@@ -192,7 +231,7 @@ internal class SceneWizardViewModelTest {
         whenever(sceneRepository.getScene("s1")).thenReturn(Scene(id = "s1", name = "Bike"))
         val edit = SceneWizardViewModel(
             SavedStateHandle(mapOf("sceneId" to "s1")), sceneRepository, profileRepository, profileUtil,
-            preferences, translator, dateUtil, generatedTextResolver()
+            preferences, translator, dateUtil, generatedTextResolver(), activePlugin
         )
 
         assertThat(edit.progress(edit.state.value)).isEqualTo(SceneWizardViewModel.Progress(step = 0, total = 8))

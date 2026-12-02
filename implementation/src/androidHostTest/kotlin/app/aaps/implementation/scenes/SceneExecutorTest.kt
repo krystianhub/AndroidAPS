@@ -7,6 +7,7 @@ import app.aaps.core.data.model.PS
 import app.aaps.core.data.model.RM
 import app.aaps.core.data.model.Scene
 import app.aaps.core.data.model.SceneAction
+import app.aaps.core.data.model.TT
 import app.aaps.core.data.time.T
 import app.aaps.core.data.ui.ConfirmationLine
 import app.aaps.core.data.ui.ConfirmationRole
@@ -22,6 +23,7 @@ import app.aaps.core.interfaces.profile.SingleProfile
 import app.aaps.core.interfaces.pump.PumpWithConcentration
 import app.aaps.core.interfaces.scenes.SceneChainResolver
 import app.aaps.core.interfaces.utils.Translator
+import app.aaps.core.keys.BooleanKey
 import app.aaps.implementation.profile.ProfileSwitchSilentGate
 import app.aaps.shared.tests.TestBaseWithProfile
 import app.aaps.shared.tests.generatedTextResolver
@@ -91,6 +93,47 @@ class SceneExecutorTest : TestBaseWithProfile() {
             whenever(profileRepository.profiles).thenReturn(MutableStateFlow(listOf(singleProfile)))
             whenever(activeSceneManager.isActive()).thenReturn(false)
         }
+    }
+
+    @Test fun `MDI scene refuses SMB and closed-loop actions but keeps the temp target`() = runBlocking {
+        whenever(pump.isMDI()).thenReturn(true)
+        whenever(persistenceLayer.insertAndCancelCurrentTemporaryTarget(any(), any(), any(), anyOrNull(), any()))
+            .thenReturn(PersistenceLayer.TransactionResult())
+        val scene = Scene(
+            id = "mdi",
+            name = "MDI scene",
+            defaultDurationMinutes = 0,
+            actions = listOf(
+                SceneAction.SmbToggle(enabled = false),
+                SceneAction.LoopModeChange(mode = RM.Mode.CLOSED_LOOP_LGS),
+                SceneAction.TempTarget(reason = TT.Reason.CUSTOM, targetMgdl = 100.0)
+            )
+        )
+
+        val result = sut.activate(scene, durationMinutes = 0)
+
+        assertThat(result.success).isFalse()
+        assertThat(result.actionResults.map { it.success }).containsExactly(false, false, true).inOrder()
+        verify(preferences, never()).put(eq(BooleanKey.ApsUseSmb), any<Boolean>())
+        verifyBlocking(persistenceLayer, never()) { insertOrUpdateRunningMode(any(), any(), any(), anyOrNull(), any()) }
+        verifyBlocking(persistenceLayer) { insertAndCancelCurrentTemporaryTarget(any(), any(), any(), anyOrNull(), any()) }
+    }
+
+    @Test fun `MDI scene allows an open-loop action`() = runBlocking {
+        whenever(pump.isMDI()).thenReturn(true)
+        whenever(persistenceLayer.insertOrUpdateRunningMode(any(), any(), any(), anyOrNull(), any()))
+            .thenReturn(PersistenceLayer.TransactionResult())
+        val scene = Scene(
+            id = "mdi-open",
+            name = "Open loop",
+            defaultDurationMinutes = 0,
+            actions = listOf(SceneAction.LoopModeChange(mode = RM.Mode.OPEN_LOOP))
+        )
+
+        val result = sut.activate(scene, durationMinutes = 0)
+
+        assertThat(result.success).isTrue()
+        verifyBlocking(persistenceLayer) { insertOrUpdateRunningMode(any(), any(), any(), anyOrNull(), any()) }
     }
 
     // A scene runs unattended, so with nothing in force there is nobody to ask which insulin to record: the action

@@ -7,10 +7,13 @@ import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.pump.PumpStatusProvider
 import app.aaps.core.interfaces.pump.PumpSync
+import app.aaps.core.interfaces.pump.VirtualPump
 import app.aaps.core.interfaces.resources.TextResolver
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
 import app.aaps.core.interfaces.utils.Translator
+import app.aaps.core.keys.BooleanKey
+import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.extensions.putIfThereIsValue
 import app.aaps.implementation.ImplementationStrings
 import dev.zacsweers.metro.AppScope
@@ -35,6 +38,7 @@ class PumpStatusProviderImpl(
     private val dateUtil: DateUtil,
     private val decimalFormatter: DecimalFormatter,
     private val translator: Translator,
+    private val preferences: Preferences,
     private val config: Config
 ) : PumpStatusProvider {
 
@@ -90,6 +94,7 @@ class PumpStatusProviderImpl(
      */
     override suspend fun generatePumpJsonStatus(): JsonObject {
         val pump = activePlugin.activePump
+        if (activePlugin.activePumpInternal is VirtualPump && !preferences.get(BooleanKey.VirtualPumpStatusUpload)) return JsonObject(emptyMap())
         // do not send data older than 60 minutes
         if (dateUtil.isOlderThan(date = pump.lastDataTime.value, minutes = 60)) return JsonObject(emptyMap())
         // Do not send any info if there is no running profile

@@ -97,13 +97,13 @@ fun SceneWizardScreen(
                     SceneWizardViewModel.STEP_SMB -> SmbStep(
                         state = state, onToggle = viewModel::setSmbEnabled,
                         onUpdate = viewModel::updateSmbAction,
-                        onBack = onBack, onNext = onNext
+                        onBack = onBack, onNext = onNext, isMdi = viewModel.isMdi
                     )
 
                     SceneWizardViewModel.STEP_LOOP_MODE -> RunningModeStep(
                         state = state, onToggle = viewModel::setLoopModeEnabled,
                         onUpdate = viewModel::updateLoopModeAction,
-                        onBack = onBack, onNext = onNext
+                        onBack = onBack, onNext = onNext, isMdi = viewModel.isMdi
                     )
 
                     SceneWizardViewModel.STEP_CAREPORTAL -> CarePortalStep(

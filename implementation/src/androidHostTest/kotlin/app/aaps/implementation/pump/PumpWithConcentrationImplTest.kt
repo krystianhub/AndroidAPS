@@ -240,6 +240,34 @@ class PumpWithConcentrationImplTest : TestBase() {
         assertThat(sut.pumpDescription.extendedBolusStep).isEqualTo(0.01)
     }
 
+    @Test
+    fun `MDI keeps the 0_5 U pen step and dose at any concentration`() = runBlocking<Unit> {
+        setupConcentration(2.0)
+        whenever(pump.isMDI()).thenReturn(true)
+        whenever(pump.pumpDescription).thenReturn(PumpDescription().fillFor(PumpType.MDI))
+
+        assertThat(sut.pumpDescription.bolusStep).isWithin(1e-9).of(0.5)
+        assertThat(sut.bolusStepSize(3.0)).isWithin(1e-9).of(0.5)
+
+        val dbi = DetailedBolusInfo().apply { insulin = 6.0; bolusType = BS.Type.NORMAL }
+        whenever(pump.deliverTreatment(any())).thenReturn(pumpEnactResult)
+        sut.deliverTreatment(dbi)
+
+        verify(pump).deliverTreatment(argThat { insulin == 6.0 })
+    }
+
+    @Test
+    fun `MDI bolus is not refused while a concentration change is pending`() = runBlocking<Unit> {
+        setupConcentrationChangePending()
+        whenever(pump.isMDI()).thenReturn(true)
+        whenever(pump.deliverTreatment(any())).thenReturn(pumpEnactResult)
+
+        sut.deliverTreatment(DetailedBolusInfo().apply { insulin = 1.0; bolusType = BS.Type.NORMAL })
+
+        verify(pump).deliverTreatment(any())
+        verify(pumpEnactResult, never()).success(false)
+    }
+
     // --- deliverTreatment tests ---
 
     @Test

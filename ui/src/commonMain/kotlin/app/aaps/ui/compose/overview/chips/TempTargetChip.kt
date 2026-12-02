@@ -51,7 +51,7 @@ fun TempTargetChip(
     state: TempTargetChipState,
     progress: Float,
     reason: TT.Reason?,
-    /** Null makes the chip a read-only target display (MDI: no temp targets can be set). */
+    /** Null makes the chip a read-only target display (MDI: a TT comes from a scene or automation, not the editor). */
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     sceneManaged: Boolean = false,
