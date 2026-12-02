@@ -43,7 +43,6 @@
     <string name="agp_average">Average</string>
     <string name="agp_median">Median</string>
     <string name="agp_ea1c" comment="Estimated HbA1c">eA1c</string>
-    <string name="agp_decimal_slash_percent" comment="Estimated HbA1c in mmol/mol and in percent. %1$.1f=mmol/mol value, %2$.1f=percent value without the sign. Example: 37.1 / 5.5%">%1$.1f / %2$.1f%%</string>
     <string name="agp_gmi" comment="Glucose management indicator">GMI</string>
     <string name="agp_standard_deviation" comment="Standard deviation of glucose values">SD</string>
     <string name="agp_cv" comment="Coefficient of variation of glucose values">CV</string>
