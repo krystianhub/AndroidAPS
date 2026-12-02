@@ -251,7 +251,10 @@ fun BgGraphCompose(
     // Basal and SMBs are insulin too: the same colour as a bolus. Both are weaker: the basal line runs the
     // whole width of the graph, and the SMBs come every few minutes, so at full colour they would compete
     // with the curve and the bolus. Together they read as one quiet strip of what the loop did.
-    val basalColor = insulinColor.copy(alpha = SECOND_TIER_ALPHA)
+    // MDI: a pen has no pump basal; the flat profile rate is only the Lantus stand-in, so the lines are
+    // transparent. They must stay: the chart model always has the two basal series, and Vico throws
+    // ("Cannot get repeated item from empty collection") for a series without a line.
+    val basalColor = if (viewModel.isMdi) Color.Transparent else insulinColor.copy(alpha = SECOND_TIER_ALPHA)
     val smbColor = insulinColor.copy(alpha = SECOND_TIER_ALPHA)
     val carbsColor = AapsTheme.elementColors.carbs
     val bgCheckColor = AapsTheme.elementColors.bgCheck
@@ -393,9 +396,8 @@ fun BgGraphCompose(
     }
 
     // Profile last, so its dashed line is drawn over the fill of the actual basal.
-    // MDI: a pen has no pump basal to draw — the flat profile rate is only the Lantus stand-in.
-    val basalLines = remember(actualBasalLine, profileBasalLine, viewModel.isMdi) {
-        if (viewModel.isMdi) emptyList() else listOf(actualBasalLine, profileBasalLine)
+    val basalLines = remember(actualBasalLine, profileBasalLine) {
+        listOf(actualBasalLine, profileBasalLine)
     }
 
     // =========================================================================
