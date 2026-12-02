@@ -1,3 +1,8 @@
+@AGENTS.md
+
+> This file is upstream's agent configuration. `AGENTS.md` is the MDI fork's guide and wins where
+> the two differ; the preferences below apply only where they do not contradict it.
+
 # Project Preferences
 
 ## CRITICAL: Bash Command Rules (applies to ALL agents too)

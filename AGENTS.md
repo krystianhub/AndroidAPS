@@ -2,6 +2,13 @@
 
 Guidance for AI coding agents working in this repo. Read this before exploring — it distills verified knowledge about the codebase, the fork's MDI features, and lessons learned the hard way.
 
+## Agent configuration: this file wins
+
+`CLAUDE.md` and `.claude/` are upstream's agent configuration and arrive unchanged with every upstream merge. This file is the fork's guide: **where they differ, this file wins.**
+
+- Do not run the `ui-to-common` or `kmp-module-flip` workflows here. The UI is already in `commonMain`, and large upstream-style refactors make the next upstream merge harder.
+- MDI-only branches are load-bearing. Do not remove them as "dead code" because upstream has no such feature; check the fork feature map and the lessons below first.
+
 ## What this repo is
 
 - **Personal MDI fork** of [nightscout/AndroidAPS](https://github.com/nightscout/AndroidAPS) (based on upstream `master`), now **4.0.1**. Target audience: pen/MDI users running the app with the **virtual pump** ("MDI" pump type) in open loop. See `README.md` for the full feature list and the safety warning.
