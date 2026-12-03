@@ -8,6 +8,7 @@ Guidance for AI coding agents working in this repo. Read this before exploring â
 
 - Do not run the `ui-to-common` or `kmp-module-flip` workflows here. The UI is already in `commonMain`, and large upstream-style refactors make the next upstream merge harder.
 - MDI-only branches are load-bearing. Do not remove them as "dead code" because upstream has no such feature; check the fork feature map and the lessons below first.
+- **Commit messages:** one or two sentences. No multi-paragraph bodies unless explicitly asked.
 
 ## What this repo is
 
