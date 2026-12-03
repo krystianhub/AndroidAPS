@@ -9,6 +9,8 @@ import app.aaps.core.interfaces.notifications.NotificationId
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.pump.DetailedBolusInfo
 import app.aaps.core.interfaces.resources.TextResolver
+import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.rx.events.EventRefreshOverview
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.Preferences
@@ -38,7 +40,8 @@ class PendingCarbStore(
     private val preferences: Preferences,
     private val aapsLogger: AAPSLogger,
     private val rh: TextResolver,
-    private val notificationManager: NotificationManager
+    private val notificationManager: NotificationManager,
+    private val rxBus: RxBus
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -57,16 +60,18 @@ class PendingCarbStore(
     private var commitStartedAt = 0L
     private var claimToken = 0L
 
-    @Synchronized
     fun setPending(carbs: PendingCarbs) {
-        val stamped = carbs.copy(createdAt = dateUtil.now())
-        cached = stamped
-        loaded = true
-        expired = null
-        committing = false
-        commitStartedAt = 0L
-        claimToken++
-        writePending(stamped.toJson())
+        synchronized(this) {
+            val stamped = carbs.copy(createdAt = dateUtil.now())
+            cached = stamped
+            loaded = true
+            expired = null
+            committing = false
+            commitStartedAt = 0L
+            claimToken++
+            writePending(stamped.toJson())
+        }
+        rxBus.send(EventRefreshOverview("PendingCarbs"))
     }
 
     @Synchronized

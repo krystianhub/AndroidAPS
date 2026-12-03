@@ -37,7 +37,7 @@ class PendingCarbCommitterTest {
     }
     private val notificationManager = mock<NotificationManager>()
     private val rh = mock<TextResolver>()
-    private val store = PendingCarbStore(dateUtil, preferences, mock<AAPSLogger>(), rh, notificationManager)
+    private val store = PendingCarbStore(dateUtil, preferences, mock<AAPSLogger>(), rh, notificationManager, mock())
     private val persistenceLayer = mock<PersistenceLayer>()
     private val uel = mock<UserEntryLogger>()
 

@@ -15,6 +15,7 @@ import app.aaps.core.interfaces.logging.UserEntryLogger
 import app.aaps.core.interfaces.profile.Profile
 import app.aaps.core.interfaces.pump.PumpWithConcentration
 import app.aaps.core.interfaces.ui.UiInteraction
+import app.aaps.core.keys.BooleanKey
 import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.wizard.BolusWizard
 import app.aaps.core.objects.wizard.PendingCarbStore
@@ -29,7 +30,11 @@ import org.mockito.invocation.InvocationOnMock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyBlocking
 import org.mockito.kotlin.whenever
 
 class BolusWizardTest : TestBaseWithProfile() {
@@ -45,6 +50,7 @@ class BolusWizardTest : TestBaseWithProfile() {
     @Mock lateinit var glucoseStatusProvider: GlucoseStatusProvider
     @Mock lateinit var uiInteraction: UiInteraction
     @Mock lateinit var persistenceLayer: PersistenceLayer
+    private val pendingCarbStore = mock<PendingCarbStore>()
 
     @BeforeEach
     fun prepare() {
@@ -91,8 +97,30 @@ class BolusWizardTest : TestBaseWithProfile() {
 
     private fun createWizard() = BolusWizard(
         aapsLogger, rh, preferences, profileFunction, profileUtil, constraintChecker, iobCobCalculator, dateUtil, config, uel, automation, eatReminder,
-        glucoseStatusProvider, persistenceLayer, ch, mock<PendingCarbStore>(), activePlugin
+        glucoseStatusProvider, persistenceLayer, ch, pendingCarbStore, activePlugin
     )
+
+    @Test
+    fun `deferred carbs are held and not logged immediately`() = runBlocking {
+        whenever(preferences.get(BooleanKey.DeferredCarbLoggingEnabled)).thenReturn(true)
+        whenever(profileFunction.getProfile()).thenReturn(effectiveProfile)
+        whenever(profileFunction.getUnits()).thenReturn(GlucoseUnit.MGDL)
+        doReturn("record").whenever(rh).gs(app.aaps.core.interfaces.InterfacesStrings.record)
+        val pump = mdiPump()
+        whenever(activePlugin.activePump).thenReturn(pump)
+        val profile = setupProfile(4.0, 8.0, 20.0, 12.0)
+        whenever(profile.units).thenReturn(GlucoseUnit.MGDL)
+        val wizard = createWizard().doCalc(
+            profile, "", null, carbs = 30, cob = 0.0, bg = 0.0, correction = 0.0, percentageCorrection = 100,
+            useBg = false, useCob = false, includeBolusIOB = false, includeBasalIOB = false,
+            useSuperBolus = false, useTT = false, useTrend = false, useAlarm = false, deferCarbs = true
+        )
+
+        wizard.executeRecordOnly()
+
+        verify(pendingCarbStore).setPending(any())
+        verifyBlocking(persistenceLayer, never()) { insertOrUpdateCarbs(any(), any(), any(), anyOrNull()) }
+    }
 
     private fun mdiPump(): PumpWithConcentration = mock<PumpWithConcentration>().also {
         whenever(it.isMDI()).thenReturn(true)

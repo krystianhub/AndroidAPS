@@ -3,6 +3,8 @@ package app.aaps.core.objects.wizard
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.notifications.NotificationManager
 import app.aaps.core.interfaces.resources.TextResolver
+import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.rx.events.EventRefreshOverview
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.keys.StringNonKey
 import app.aaps.core.keys.interfaces.Preferences
@@ -26,6 +28,7 @@ class PendingCarbStoreTest {
     private val aapsLogger = mock<AAPSLogger>()
     private val rh = mock<TextResolver>()
     private val notificationManager = mock<NotificationManager>()
+    private val rxBus = mock<RxBus>()
     private val preferences = mock<Preferences>().also {
         whenever(it.get(StringNonKey.PendingCarbs)).thenAnswer { stored }
         doAnswer { invocation ->
@@ -40,7 +43,7 @@ class PendingCarbStoreTest {
     fun setUp() {
         stored = ""
         now = 1_000_000L
-        store = PendingCarbStore(dateUtil, preferences, aapsLogger, rh, notificationManager)
+        store = PendingCarbStore(dateUtil, preferences, aapsLogger, rh, notificationManager, rxBus)
     }
 
     private fun entry(createdAt: Long = 0L): PendingCarbs =
@@ -52,6 +55,13 @@ class PendingCarbStoreTest {
         assertThat(store.isPending()).isTrue()
         assertThat(stored).isNotEmpty()
         assertThat(store.getPending()?.createdAt).isEqualTo(now)
+    }
+
+    @Test
+    fun `setPending refreshes the overview`() {
+        store.setPending(entry())
+
+        verify(rxBus).send(EventRefreshOverview("PendingCarbs"))
     }
 
     @Test
