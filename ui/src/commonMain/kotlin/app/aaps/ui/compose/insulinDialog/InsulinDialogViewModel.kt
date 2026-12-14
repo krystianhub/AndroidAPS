@@ -112,6 +112,9 @@ class InsulinDialogViewModel(
     private val _uiState = MutableStateFlow(InsulinDialogUiState())
     val uiState: StateFlow<InsulinDialogUiState> = _uiState.asStateFlow()
 
+    /** The user changed or cleared the suggested position before the async lookup finished. */
+    private var positionEdited = false
+
     sealed class SideEffect {
         data class ShowDeliveryError(val comment: String) : SideEffect()
         data object ShowNoActionDialog : SideEffect()
@@ -186,7 +189,7 @@ class InsulinDialogViewModel(
             _uiState.update {
                 it.copy(
                     lastPosition = last,
-                    position = InjectionPosition.suggestNext(last) ?: 1
+                    position = if (positionEdited) it.position else InjectionPosition.suggestNext(last) ?: 1
                 )
             }
         }
@@ -301,8 +304,9 @@ class InsulinDialogViewModel(
         _uiState.update { it.copy(notes = value) }
     }
 
-    fun updatePosition(value: Int) {
-        _uiState.update { it.copy(position = value.coerceIn(1, InjectionPosition.MAX_POSITION)) }
+    fun updatePosition(value: Int?) {
+        positionEdited = true
+        _uiState.update { it.copy(position = value?.coerceIn(1, InjectionPosition.MAX_POSITION)) }
     }
 
     private fun notesWithPosition(state: InsulinDialogUiState): String =
@@ -416,7 +420,9 @@ class InsulinDialogViewModel(
             if (state.timeOffsetMinutes != 0)
                 line(ConfirmationRole.NORMAL, rh.gs(InterfacesStrings.confirmation_line, rh.gs(CoreUiStrings.time), dateUtil.dateAndTimeString(state.eventTime)))
             if (state.showPosition)
-                line(ConfirmationRole.INFO, rh.gs(InterfacesStrings.confirmation_line, rh.gs(InterfacesStrings.position_label), state.position.toString()))
+                state.position?.let { position ->
+                    line(ConfirmationRole.INFO, rh.gs(InterfacesStrings.confirmation_line, rh.gs(InterfacesStrings.position_label), position.toString()))
+                }
             val notes = InjectionPosition.stripPosition(notesWithPosition(state)).trim()
             if (notes.isNotEmpty())
                 line(ConfirmationRole.NORMAL, rh.gs(InterfacesStrings.confirmation_line, rh.gs(CoreUiStrings.notes_label), notes))

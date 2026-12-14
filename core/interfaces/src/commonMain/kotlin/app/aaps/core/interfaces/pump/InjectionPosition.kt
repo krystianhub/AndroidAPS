@@ -55,6 +55,10 @@ object InjectionPosition {
         return "${prefix}pos $position"
     }
 
+    /** A null position means no site is recorded for this injection, so the notes stay as they are. */
+    fun appendToNotes(notes: String, position: Int?): String =
+        position?.let { appendToNotes(notes, it) } ?: notes
+
     /**
      * Removes any recorded position from notes, leaving the remaining text
      * (used to keep "pos x" off records it does not belong to, e.g. meals).

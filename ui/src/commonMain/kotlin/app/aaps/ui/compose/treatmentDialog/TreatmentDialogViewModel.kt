@@ -85,6 +85,9 @@ class TreatmentDialogViewModel(
     private val _uiState = MutableStateFlow(TreatmentDialogUiState())
     val uiState: StateFlow<TreatmentDialogUiState> = _uiState.asStateFlow()
 
+    /** The user changed or cleared the suggested position before the async lookup finished. */
+    private var positionEdited = false
+
     sealed class SideEffect {
         data class ShowDeliveryError(val comment: String) : SideEffect()
         data object ShowNoActionDialog : SideEffect()
@@ -132,7 +135,12 @@ class TreatmentDialogViewModel(
         }
         if (showPosition) viewModelScope.launch {
             val last = lastInjectionPosition()
-            _uiState.update { it.copy(lastPosition = last, position = InjectionPosition.suggestNext(last) ?: 1) }
+            _uiState.update {
+                it.copy(
+                    lastPosition = last,
+                    position = if (positionEdited) it.position else InjectionPosition.suggestNext(last) ?: 1
+                )
+            }
         }
         viewModelScope.launch {
             val mode = loop.runningMode()
@@ -155,8 +163,9 @@ class TreatmentDialogViewModel(
         _uiState.update { it.copy(carbs = value) }
     }
 
-    fun updatePosition(value: Int) {
-        _uiState.update { it.copy(position = value.coerceIn(1, InjectionPosition.MAX_POSITION)) }
+    fun updatePosition(value: Int?) {
+        positionEdited = true
+        _uiState.update { it.copy(position = value?.coerceIn(1, InjectionPosition.MAX_POSITION)) }
     }
 
     private suspend fun lastInjectionPosition(): Int? {

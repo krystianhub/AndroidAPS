@@ -20,7 +20,8 @@ data class TreatmentDialogUiState(
     val smbBeingDelivered: Boolean = false,
     /** MDI fork: injection position (1..12), opt-in in the overview settings. */
     val showPosition: Boolean = false,
-    val position: Int = 1,
+    /** Null records no site for this injection. */
+    val position: Int? = 1,
     val lastPosition: Int? = null
 )
 

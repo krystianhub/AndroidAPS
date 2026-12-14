@@ -22,7 +22,8 @@ data class WizardDialogUiState(
     val notes: String = "",
     /** MDI fork: injection position (1..12), opt-in in the overview settings. */
     val showPosition: Boolean = false,
-    val position: Int = 1,
+    /** Null records no site for this injection. */
+    val position: Int? = 1,
     val lastPosition: Int? = null,
     val selectedProfileIndex: Int = 0,
     /** Deferred carb logging: log the bolus now, the carbs at "Eat now". */

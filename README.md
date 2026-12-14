@@ -19,7 +19,7 @@ Personal fork of [AndroidAPS](https://github.com/nightscout/AndroidAPS), based o
 
 ### Injection position ("pos")
 
-Site position 1–12 stored as a `pos x` note on the treatment (syncs to Nightscout). The Insulin, Wizard and Treatment dialogs show the field (opt-in via *Appearance → Show injection position in dialogs*), display the last position as a disabled field on the left, and pre-suggest the next in rotation. Wizard, fixed-batch and Lantus confirmations show it as the same coloured **Injection site: X** line.
+Site position 1–12 stored as a `pos x` note on the treatment (syncs to Nightscout). The Insulin, Wizard and Treatment dialogs show the field (opt-in via *Appearance → Show injection position in dialogs*), display the last position as a disabled field on the left, and pre-suggest the next in rotation. Clearing the field (or tapping the clear button) records no site for that injection. Wizard, fixed-batch and Lantus confirmations show it as the same coloured **Injection site: X** line.
 
 ### Lantus recording
 

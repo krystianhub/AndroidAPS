@@ -153,7 +153,7 @@ internal fun TreatmentDialogContent(
     bolusFormat: NumberFormat,
     onInsulinChange: (Double) -> Unit,
     onCarbsChange: (Double) -> Unit,
-    onPositionChange: (Int) -> Unit,
+    onPositionChange: (Int?) -> Unit,
     onNavigateBack: () -> Unit,
     onConfirmClick: () -> Unit
 ) {

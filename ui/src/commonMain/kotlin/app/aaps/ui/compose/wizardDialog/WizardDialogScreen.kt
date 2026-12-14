@@ -243,7 +243,7 @@ internal fun WizardDialogContent(
     onDirectCorrectionChange: (Double) -> Unit,
     onCarbTimeChange: (Double) -> Unit,
     onNotesChange: (String) -> Unit,
-    onPositionChange: (Int) -> Unit,
+    onPositionChange: (Int?) -> Unit,
     onProfileSelect: (Int) -> Unit,
     onBgToggle: (Boolean) -> Unit,
     onTTToggle: (Boolean) -> Unit,

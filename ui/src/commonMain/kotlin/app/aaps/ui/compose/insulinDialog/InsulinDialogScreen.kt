@@ -248,7 +248,7 @@ internal fun InsulinDialogContent(
     onAddInsulin: (Double) -> Unit,
     onTimeOffsetChange: (Double) -> Unit,
     onNotesChange: (String) -> Unit,
-    onPositionChange: (Int) -> Unit,
+    onPositionChange: (Int?) -> Unit,
     onDateClick: () -> Unit,
     onTimeClick: () -> Unit,
     onInsulinTypeSelect: (ICfg) -> Unit,

@@ -161,4 +161,10 @@ class InjectionPositionTest {
         assertThat(InjectionPosition.appendToNotes("pos 7 snack", 8)).isEqualTo("snack pos 8")
         assertThat(InjectionPosition.appendToNotes("snack pos 3", 8)).isEqualTo("snack pos 8")
     }
+
+    @Test
+    fun noPositionLeavesNotesUnchanged() {
+        assertThat(InjectionPosition.appendToNotes("", null)).isEmpty()
+        assertThat(InjectionPosition.appendToNotes("snack", null)).isEqualTo("snack")
+    }
 }

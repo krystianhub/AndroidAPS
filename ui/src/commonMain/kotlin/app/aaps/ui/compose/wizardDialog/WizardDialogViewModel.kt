@@ -355,8 +355,8 @@ class WizardDialogViewModel(
         recalculate()
     }
 
-    fun updatePosition(value: Int) {
-        _uiState.update { it.copy(position = value.coerceIn(1, InjectionPosition.MAX_POSITION)) }
+    fun updatePosition(value: Int?) {
+        _uiState.update { it.copy(position = value?.coerceIn(1, InjectionPosition.MAX_POSITION)) }
         recalculate()
     }
 
